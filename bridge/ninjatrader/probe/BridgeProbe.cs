@@ -16,7 +16,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 {
 	internal static class ProbeConfig
 	{
-		public const string CurrentInstrument = "MNQ 12-26";
+		public const string CurrentInstrument = "MNQ 03-27";
 		public const string ExpiredInstrument = "MNQ 09-26";
 		public const string TradingHoursTemplate = "CME US Index Futures ETH";
 		public const int RequestTimeoutMs = 30000;
@@ -405,7 +405,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 				},
 				TradingHours = hours,
 				MergePolicy = MergePolicy.DoNotMerge,
-				LookupPolicy = LookupPolicies.Repository,
+				LookupPolicy = LookupPolicies.Provider,
 				IsResetOnNewTradingDay = false
 			};
 		}
