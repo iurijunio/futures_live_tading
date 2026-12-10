@@ -43,8 +43,8 @@ Create `%USERPROFILE%\Documents\NinjaTrader 8\bridge-addon.json` (outside this r
 }
 ```
 
-`trading_hours` is optional; without an entry the AddOn looks for `<SYMBOL> ETH` and
-`CME <SYMBOL> ETH` in the installed templates. Timing fields are `hello_timeout_ms` (10000),
+`trading_hours` is optional; without an entry the AddOn uses the instrument's own template.
+The AddOn also writes its messages to `bridge-addon.log` in the NinjaTrader user folder. Timing fields are `hello_timeout_ms` (10000),
 `heartbeat_interval_ms` (5000), `heartbeat_timeout_ms` (15000),
 `history_timeout_ms` (30000) and `bar_close_tolerance_ms` (1000). Set the same token in the
 backend's `NT_BRIDGE_TOKEN` environment variable. With no `host`, the bridge listens on

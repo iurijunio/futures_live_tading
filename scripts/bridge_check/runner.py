@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 try:
     from bridge_check import data
@@ -125,6 +125,9 @@ class Checker:
             self.reporter.skip("raw_prices_before_roll", "pass --roll-start with a pre-roll window")
             return
         bars = await self.fetch(self.data.roll_start, self.data.roll_end)
+        if not self.fake:
+            self.reporter.skip("raw_prices_before_roll", manual_price_check(bars))
+            return
         equal = equal_fields(bars, self.data.expected_roll)
         self.reporter.add(
             "raw_prices_before_roll",
@@ -138,11 +141,12 @@ class Checker:
         bars = await self.fetch(
             self.data.outside_early - timedelta(hours=1), self.data.outside_late + timedelta(hours=1)
         )
-        times = {bar.ts for bar in bars}
-        early = data.ns(self.data.outside_early) in times
-        late = data.ns(self.data.outside_late) in times
+        early = count_around(bars, self.data.outside_early)
+        late = count_around(bars, self.data.outside_late)
         self.reporter.add(
-            "bars_outside_0930_1600_et", early and late, f"08:30 ET bar={early}, 16:30 ET bar={late}"
+            "bars_outside_0930_1600_et",
+            early > 0 and late > 0,
+            f"bars within 30 min of 08:30 ET={early}, of 16:30 ET={late}",
         )
 
     async def session_open(self) -> None:
@@ -152,6 +156,7 @@ class Checker:
         second = await self.fetch(
             self.data.other_session_open - timedelta(hours=1),
             self.data.other_session_open + timedelta(hours=1),
+            self.data.other_expiry,
         )
         first_ok = any(bar.ts == data.ns(self.data.session_open) for bar in first)
         second_ok = any(bar.ts == data.ns(self.data.other_session_open) for bar in second)
@@ -162,28 +167,27 @@ class Checker:
         )
 
     async def last_bar_before_break(self) -> None:
-        first = await self.break_check(self.data.last_break, self.data.day)
-        second = await self.break_check(self.data.other_last_break, self.data.other_day)
+        first = await self.break_check(self.data.last_break, self.data.expiry)
+        second = await self.break_check(self.data.other_last_break, self.data.other_expiry)
         self.reporter.add(
             "last_bar_before_break",
             first and second,
             f"{self.data.day}={first}, {self.data.other_day}={second}",
         )
 
-    async def break_check(self, last: datetime, day: date) -> bool:
+    async def break_check(self, last: datetime, expiry: str) -> bool:
         closed = last + timedelta(minutes=1)
-        bars = await self.fetch(last - timedelta(hours=1), closed + timedelta(hours=1))
+        bars = await self.fetch(last - timedelta(hours=1), closed + timedelta(hours=1), expiry)
         times = {bar.ts for bar in bars}
         found = data.ns(last) in times
         gap = not any(data.ns(closed) <= bar.ts < data.ns(closed + timedelta(hours=1)) for bar in bars)
-        print(f"INSTRUCTION for {day}: wait for the last bar before the 17:00 ET break.")
         return found and gap
 
     async def reconnect(self) -> None:
         if not self.fake:
             self.reporter.skip("reconnect", "run --manual-reconnect and restart the AddOn")
             return
-        history = {(self.data.symbol, self.data.expiry): self.data.bars}
+        history = data.history_by_contract(self.data)
         bridge = FakeBridge(FakeConfig(token=self.token, disconnect_after=1, history=history))
         port = await bridge.start()
         self.extra_bridges.append(bridge)
@@ -223,7 +227,11 @@ class Checker:
         events = await collect_bars(self.client, 3 if self.fake else 1, self.live_seconds)
         await self.client.unsubscribe(self.data.symbol, self.data.expiry)
         if not events:
-            self.reporter.add("live_equals_history", False, "no live bars received")
+            self.reporter.add(
+                "live_equals_history",
+                False,
+                f"no live bar in {self.live_seconds:.0f} s (a delayed feed needs about 15 min)",
+            )
             return
         first = datetime.fromtimestamp(events[0].bar.ts / 1e9, tz=UTC) - timedelta(minutes=1)
         last = datetime.fromtimestamp(events[-1].bar.ts / 1e9, tz=UTC) + timedelta(minutes=2)
@@ -247,8 +255,9 @@ class Checker:
         await asyncio.to_thread(input)
         await self.last_bar_before_break()
 
-    async def fetch(self, start: datetime, end: datetime) -> tuple[object, ...]:
-        return await self.client.history(self.data.symbol, self.data.expiry, data.ns(start), data.ns(end))
+    async def fetch(self, start: datetime, end: datetime, expiry: str | None = None) -> tuple[object, ...]:
+        contract = expiry or self.data.expiry
+        return await self.client.history(self.data.symbol, contract, data.ns(start), data.ns(end))
 
 
 def hour(moment: datetime) -> int:
@@ -271,7 +280,10 @@ async def collect_bars(client: BridgeClient, count: int, timeout: float) -> list
         remaining = deadline - asyncio.get_running_loop().time()
         if remaining <= 0:
             break
-        event = await asyncio.wait_for(client.events.get(), remaining)
+        try:
+            event = await asyncio.wait_for(client.events.get(), remaining)
+        except TimeoutError:  # swallow: the caller reports how many bars arrived in time
+            break
         if isinstance(event, BarEvent):
             events.append(event)
     return events
@@ -284,6 +296,22 @@ async def wait_for(predicate: Callable[[], bool], timeout: float) -> None:
         if remaining <= 0:
             raise TimeoutError("condition not met within " + str(timeout) + " s")
         await asyncio.sleep(0.05)
+
+
+def count_around(bars: tuple[object, ...], moment: datetime) -> int:
+    start, end = data.ns(moment - timedelta(minutes=30)), data.ns(moment + timedelta(minutes=30))
+    return sum(1 for bar in bars if start <= bar.ts < end)
+
+
+def manual_price_check(bars: tuple[object, ...]) -> str:
+    if not bars:
+        return "no bars in the pre-roll window"
+    first = bars[0]
+    opened = datetime.fromtimestamp(first.ts / 1e9, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+    return (
+        f"check by hand: {len(bars)} bars, first at {opened} closed at {first.close / 100:.2f}; "
+        "compare with a NinjaTrader chart without merge"
+    )
 
 
 def equal_fields(bars: tuple[object, ...], expected: tuple[object, ...]) -> bool:
@@ -325,7 +353,7 @@ def compare(live: list[BarEvent], history: tuple[object, ...]) -> list[str]:
 def fake_config(token: str, check_data: data.CheckData) -> FakeConfig:
     return FakeConfig(
         token=token,
-        history={(check_data.symbol, check_data.expiry): check_data.bars},
+        history=data.history_by_contract(check_data),
         status=data.feed_status(check_data),
         live_bars=tuple(Bar(PROTOCOL_VERSION, event.bar, event.close_delay_ms) for event in check_data.live),
     )

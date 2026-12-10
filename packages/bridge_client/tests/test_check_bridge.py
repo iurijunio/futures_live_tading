@@ -27,7 +27,8 @@ def test_expiry_and_marks_are_derived_from_the_day() -> None:
         f"{day.year:04d}-09",
         f"{day.year:04d}-12",
     } or expiry.startswith(f"{day.year + 1:04d}-")
-    assert all(bar.expiry == expiry for bar in check_data.bars)
+    assert {bar.expiry for bar in check_data.bars} == {expiry, check_data.other_expiry}
+    assert check_data.other_day < day
     assert check_data.session_open.astimezone(data.NEW_YORK).hour == SESSION_OPEN_HOUR
     assert check_data.last_break.astimezone(data.NEW_YORK).hour == LAST_BREAK_HOUR
     assert check_data.roll_start is not None and check_data.roll_end is not None

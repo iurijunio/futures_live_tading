@@ -11,6 +11,9 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 {
 	internal sealed class BridgeHistory
 	{
+		private const int DaysBefore = 1;
+		private const int DaysAfter = 5;
+
 		private readonly object gate = new object();
 		private readonly int timeoutMs;
 		private CancellationTokenSource cancel;
@@ -174,8 +177,11 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 
 		private static BarsRequest CreateRequest(BridgeContract contract, long start, long end)
 		{
-			DateTime from = BridgeTime.ToLocal(BridgeTime.FromNs(start).AddMinutes(1));
-			DateTime to = BridgeTime.ToLocal(BridgeTime.FromNs(end).AddMinutes(1));
+			// NinjaTrader reads these as trading dates, and an evening session belongs to the next
+			// trading date (after a weekend or holiday, several days later). Ask for extra days;
+			// SendBars keeps only the bars inside the requested interval.
+			DateTime from = BridgeTime.ToLocal(BridgeTime.FromNs(start)).Date.AddDays(-DaysBefore);
+			DateTime to = BridgeTime.ToLocal(BridgeTime.FromNs(end)).Date.AddDays(DaysAfter);
 			return new BarsRequest(contract.Instrument, from, to)
 			{
 				BarsPeriod = new BarsPeriod
