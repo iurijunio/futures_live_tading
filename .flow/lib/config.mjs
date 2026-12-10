@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { ADAPTERS } from "./adapters/index.mjs";
+import { validateChecks } from "./check/project-checks.mjs";
 import { OPTIONAL_ROLES, ROLES, activeRoles } from "./roles/roles.mjs";
 
 const FORMAT_VERSION = 2;
@@ -16,6 +17,14 @@ function checkRole(raw, role) {
   return { agent, owned: adapter.roles.includes(role) };
 }
 
+/** What is decided inside an installed project (`checks`, `limits`), or {} when it has no config yet. */
+export function readProjectSettings(path) {
+  if (!existsSync(path)) return {};
+  const { checks, limits } = JSON.parse(readFileSync(path, "utf8"));
+  if (checks !== undefined) validateChecks(checks);
+  return { checks, limits };
+}
+
 export function readConfig(path) {
   const raw = JSON.parse(readFileSync(path, "utf8"));
   if (raw.version !== FORMAT_VERSION) throw new Error(`unsupported config version: ${raw.version}`);
@@ -26,5 +35,7 @@ export function readConfig(path) {
     throw new Error("the researcher runs inside the coordinator's session: roles.researcher.agent must equal roles.coordinator.agent");
   }
   if (new Set(agents).size !== agents.length) throw new Error("each role needs a different agent (their generated files would collide)");
-  return { ...DEFAULTS, ...raw, limits: { ...DEFAULTS.limits, ...raw.limits } };
+  const config = { ...DEFAULTS, ...raw, limits: { ...DEFAULTS.limits, ...raw.limits } };
+  validateChecks(config.checks);
+  return config;
 }

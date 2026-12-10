@@ -5,6 +5,8 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
 
 ## Session start
 - Read `docs/memory.md` and `.flow/handoff.md` when they exist. A new feature is a new session.
+- Run `node .flow/lib/cli.mjs branches`. The handoff records how the last run closed; for merges, worktrees and
+  unpushed commits only this output counts.
 - Write PRD, spec, plan and memory following `.flow/skills/humanize.md`.
 
 ## Size
@@ -34,6 +36,11 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
   - A paragraph has at most 2 sentences. Three or more parallel items are a bullet list; options or
     comparisons are a table; a flow of steps is a numbered list or a mermaid diagram.
   - At most 15 lines. Longer detail goes to a file (`docs/` or `.flow/runs/<run>/`) and you give the path.
+
+## Project checks
+- `check` or `close` warns "no project checks": add to the next task's done-when "under `SUGGEST:`, give
+  the commands that build and test this project, each one run once". Show them to the user and ask.
+- `.flow/config.json` gets `checks` only after the user answers: the commands, or `"none: <reason>"`.
 
 ## Procedure
 0. Spec first. Commit docs/ before `new`: the feature worktree starts from the last commit. New
