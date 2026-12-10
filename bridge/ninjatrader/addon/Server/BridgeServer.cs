@@ -115,19 +115,26 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.Server
 				}
 				BridgeLog.Info("client " + session.RemoteAddress + " authenticated");
 				if (previous != null && previous != session)
+				{
+					marketData.UnsubscribeAll();
 					previous.Close();
+				}
 				marketData.SendStatus(true);
 			});
 		}
 
 		public void Unauthenticate(BridgeSession session)
 		{
+			bool wasActive;
 			lock (gate)
 			{
-				if (active == session)
+				wasActive = active == session;
+				if (wasActive)
 					active = null;
 				sessions.Remove(session);
 			}
+			if (wasActive)
+				marketData.UnsubscribeAll();
 		}
 
 		public void Handle(BridgeSession session, BridgeRequest request)

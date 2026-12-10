@@ -53,7 +53,7 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 		{
 			DateTime utc = ToUtc(tickLocal);
 			DateTime minute = utc.AddTicks(-(utc.Ticks % TimeSpan.TicksPerMinute));
-			return ToNs(minute.AddMinutes(-1));
+			return ToNs(minute);
 		}
 	}
 }

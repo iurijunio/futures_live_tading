@@ -58,6 +58,7 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 					return;
 				request = CreateRequest(contract, start, end);
 				HistoryResult result = await Request(request, token).ConfigureAwait(false);
+				LogResult(contract, request, result.Bars);
 				if (!Accept(result, contract, requestId, reply))
 					return;
 				SendBars(requestId, contract, clock, start, end, result.Bars, reply);
@@ -76,6 +77,15 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 				if (request != null)
 					BridgeGuard.Run("history dispose", () => request.Dispose());
 			}
+		}
+
+		private static void LogResult(BridgeContract contract, BarsRequest request, Bars bars)
+		{
+			string span = bars == null || bars.Count == 0 ? "no bars" :
+				bars.Count + " bars closing " + bars.GetTime(0).ToString("s") + " to " +
+				bars.GetTime(bars.Count - 1).ToString("s");
+			BridgeLog.Info("history " + contract.Instrument.FullName + " dates " +
+				request.FromLocal.ToString("s") + " to " + request.ToLocal.ToString("s") + ": " + span);
 		}
 
 		private static bool CanServe(BridgeContract contract, long requestId, Action<JObject> reply)
@@ -182,6 +192,12 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			// SendBars keeps only the bars inside the requested interval.
 			DateTime from = BridgeTime.ToLocal(BridgeTime.FromNs(start)).Date.AddDays(-DaysBefore);
 			DateTime to = BridgeTime.ToLocal(BridgeTime.FromNs(end)).Date.AddDays(DaysAfter);
+			// A date past the current trading date makes NinjaTrader download only up to yesterday.
+			DateTime current = CurrentTradingDate(contract.Hours);
+			if (to > current)
+				to = current;
+			if (from > to)
+				from = to;
 			return new BarsRequest(contract.Instrument, from, to)
 			{
 				BarsPeriod = new BarsPeriod
@@ -195,6 +211,13 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 				LookupPolicy = LookupPolicies.Provider,
 				IsResetOnNewTradingDay = false
 			};
+		}
+
+		private static DateTime CurrentTradingDate(TradingHours hours)
+		{
+			SessionIterator sessions = new SessionIterator(hours);
+			sessions.GetNextSession(BridgeTime.ToLocal(DateTime.UtcNow), true);
+			return sessions.ActualTradingDayExchange.Date;
 		}
 
 		private static string Detail(string detail, ErrorCode code)

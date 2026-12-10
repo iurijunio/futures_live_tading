@@ -115,6 +115,19 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			}));
 		}
 
+		public void UnsubscribeAll()
+		{
+			BridgeDispatcher.Post(() => BridgeGuard.Run("unsubscribe all", () =>
+			{
+				live.Stop();
+				lock (gate)
+				{
+					keysByInstrument.Clear();
+					contractsByInstrument.Clear();
+				}
+			}));
+		}
+
 		public void SendStatus(bool force = false)
 		{
 			BridgeDispatcher.Post(() => BridgeGuard.Run("feed status", () =>
@@ -236,8 +249,10 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			foreach (string name in names)
 			{
 				Instrument instrument = Instrument.GetInstrument(name, false);
-				if (instrument != null)
-					instrument.MarketDataUpdate -= OnMarketData;
+				if (instrument == null)
+					continue;
+				// NinjaTrader ties the handler to the thread that added it.
+				BridgeDispatcher.Post(() => instrument.MarketDataUpdate -= OnMarketData);
 			}
 		}
 
