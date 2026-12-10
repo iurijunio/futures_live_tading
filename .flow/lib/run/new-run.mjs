@@ -1,5 +1,4 @@
-import { mkdirSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { readCurrentRun, writeCurrentRun } from "./current-run.mjs";
 import { DEFAULT_KIND, KINDS } from "./kinds.mjs";
@@ -15,7 +14,7 @@ export function createRun(root, id, kind = DEFAULT_KIND) {
   mkdirSync(dirname(runDir(root, id)), { recursive: true });
   mkdirSync(runDir(root, id)); // fails if the run already exists
   mkdirSync(runTempDir(id), { recursive: true });
-  writeState(root, id, newState(kind, readdirSync(tmpdir())));
+  writeState(root, id, newState(kind));
   writeCurrentRun(root, { id, temp: runTempDir(id) }); // last: a failure above leaves no phantom active run
   return kind;
 }

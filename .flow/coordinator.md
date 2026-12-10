@@ -52,8 +52,9 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
    lists as left in the temp folder. Then Learning and memory below.
 9. Worker tabs stay open so the user can inspect them. Only when the user says to close them:
    `node .flow/lib/cli.mjs release <run>`.
-10. Branch `feature/<run>` and its worktree stay until the user decides: ask whether to merge and
-    remove them (`orca worktree rm --worktree name:<run>`). Never merge on your own.
+10. `close` prints the branches and worktrees with the next step for each (`node .flow/lib/cli.mjs branches <run>` prints them
+    again). Tell the user what to merge (`--no-ff` into the main branch), remove or commit, in a few
+    lines, and ask. Never merge, remove or push on your own.
 
 ## Learning and memory
 - After `close`: read `.flow/skills/promote-improvement.md` (tokens, `learn`, CANDIDATE items) and

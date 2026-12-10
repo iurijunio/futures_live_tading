@@ -9,6 +9,56 @@
         "skeleton-minors"
       ],
       "status": "open"
+    },
+    {
+      "id": "8f13ce",
+      "kind": "suggest",
+      "text": "Add the Roslyn compile command for bridge/ninjatrader/probe/BridgeProbe.cs (and a file-line check) to .flow/config.json checks: checks is currently [], so \"check ok\" does not enforce the code standard, and API drift would otherwise be found only at F5 in NinjaTrader.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "74e149",
+      "kind": "suggest",
+      "text": "Put the referenced spec text or a snapshot in the task file when a feature doc lives only in another worktree; this task required reading files from the main checkout to learn what to probe.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "5bb4b5",
+      "kind": "suggest",
+      "text": "Add a Windows-only compile script for bridge/ninjatrader/probe/BridgeProbe.cs to .flow/config.json checks; checks is currently [], so neither API drift nor the C# limits are enforced automatically.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "3c4b52",
+      "kind": "suggest",
+      "text": "Add `node .flow/lib/cli.mjs check` to `checks` in `.flow/config.json`; the harness check exists but is not currently run automatically.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-client"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "3f66df",
+      "kind": "suggest",
+      "text": "Add `uv run pytest packages/bridge_client/tests` to `checks` in `.flow/config.json` so the new conftest guard and the three probes run in every flow check.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-client"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

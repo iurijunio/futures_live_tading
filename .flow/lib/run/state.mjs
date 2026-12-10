@@ -6,7 +6,7 @@ import { readVersioned, writeVersioned } from "./versioned-file.mjs";
 export function readState(root, id) {
   const state = readVersioned(statePath(root, id));
   if (!state) throw new Error(`unknown run: ${id}`);
-  if (!KINDS.includes(state.kind) || !Array.isArray(state.stages) || !Array.isArray(state.tempBefore)) {
+  if (!KINDS.includes(state.kind) || !Array.isArray(state.stages)) {
     throw new Error(`corrupted state for run ${id}`);
   }
   const { worktree } = state;
@@ -18,7 +18,7 @@ export function readState(root, id) {
 
 export const writeState = (root, id, state) => writeVersioned(statePath(root, id), state);
 
-export const newState = (kind, tempBefore) => ({ kind, stages: [], tempBefore, startedAt: Date.now() });
+export const newState = (kind) => ({ kind, stages: [], startedAt: Date.now() });
 
 export function recordStage(state, { stage, started, dispatchId }) {
   return { ...state, stages: [...state.stages, { stage, started, dispatchId }] };
