@@ -48,7 +48,7 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			Instrument instrument = Find(name);
 			if (instrument == null)
 				return BridgeCodes.UnknownContract;
-			TradingHours hours = FindHours(symbol, config);
+			TradingHours hours = FindHours(instrument, symbol, config);
 			if (hours == null)
 				return BridgeCodes.UnknownContract;
 			contract = new BridgeContract(instrument, hours, expiry);
@@ -67,12 +67,12 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			}
 		}
 
-		private static TradingHours FindHours(string symbol, BridgeConfig config)
+		private static TradingHours FindHours(Instrument instrument, string symbol, BridgeConfig config)
 		{
 			string configured = config == null ? null : config.HoursFor(symbol);
 			if (!string.IsNullOrEmpty(configured))
 				return TradingHours.Get(configured);
-			return TradingHours.Get(symbol + " ETH") ?? TradingHours.Get("CME " + symbol + " ETH");
+			return instrument.MasterInstrument.TradingHours;
 		}
 
 		private static bool ParseExpiry(string expiry, out int year, out int month)

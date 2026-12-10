@@ -32,7 +32,8 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			BridgeGuard.Run("subscribe", () =>
 			{
 				Unsubscribe(contract.Instrument.FullName);
-				LiveState state = new LiveState(contract);
+				LiveState state = new LiveState(contract,
+					clockLookup(contract.Instrument.MasterInstrument.Name, contract.Expiry));
 				lock (gate)
 					states.Add(contract.Instrument.FullName, state);
 				StartRequest(state, requestId, reply);
@@ -220,6 +221,8 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 					gapStart = GapStart(state);
 				else if (!state.Eligible && state.LastSentNs < state.LastBarNs)
 					gapStart = GapStart(state);
+				BridgeLog.Info("new bar " + series.Instrument.FullName + " closes " +
+					series.GetTime(last).ToString("s") + (contiguous ? "" : " (not contiguous)"));
 				state.Eligible = contiguous && !state.Stale && !state.Recovering;
 				state.Stale = false;
 				state.LastBarNs = ts;
@@ -368,10 +371,10 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 
 		private sealed class LiveState
 		{
-			public LiveState(BridgeContract contract)
+			public LiveState(BridgeContract contract, BridgeClock clock)
 			{
 				Contract = contract;
-				Clock = new BridgeClock();
+				Clock = clock;
 			}
 
 			public BridgeContract Contract { get; private set; }

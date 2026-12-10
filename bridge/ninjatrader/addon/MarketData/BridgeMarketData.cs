@@ -165,7 +165,6 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 				if (args.Instrument == null || args.MarketDataType != MarketDataType.Last ||
 					!BridgeBar.IsUsablePrice(args.Last))
 					return;
-				ClockFor(args.Instrument.FullName);
 				live.OnMarketData(sender, args);
 			}));
 		}
@@ -255,18 +254,6 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 				}
 				return clock;
 			}
-		}
-
-		private void ClockFor(string instrumentName)
-		{
-			string key;
-			lock (gate)
-			{
-				if (!keysByInstrument.TryGetValue(instrumentName, out key))
-					return;
-			}
-			string[] parts = key.Split('|');
-			Clock(parts[0], parts[1]);
 		}
 
 		private long? LastTick()

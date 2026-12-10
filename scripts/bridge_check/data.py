@@ -24,6 +24,7 @@ class CheckData:
     expiry: str
     day: date
     other_day: date
+    other_expiry: str
     bars: tuple[BarMessage, ...]
     live: tuple[BarEvent, ...]
     expected_roll: tuple[BarMessage, ...]
@@ -78,9 +79,10 @@ def third_friday(year: int, month: int) -> date:
 
 
 def opposite_day(day: date) -> date:
-    other = day + timedelta(days=ROLL_DAYS)
+    """A past weekday half a year earlier, on the other side of daylight saving."""
+    other = day - timedelta(days=ROLL_DAYS)
     while other.weekday() >= WEEKEND_START:
-        other += timedelta(days=1)
+        other -= timedelta(days=1)
     return other
 
 
@@ -120,9 +122,10 @@ def build(
         if (start + timedelta(minutes=minute)).astimezone(NEW_YORK).hour != BREAK_HOUR
     ]
     other = opposite_day(day)
-    bars.append(make_bar(local_moment(other, 16, 59), symbol, expiry))
+    other_expiry = front_expiry(other)
     reopen = local_moment(other, 18, 0)
-    bars.extend(make_bar(reopen + index * MINUTE, symbol, expiry) for index in range(3))
+    other_moments = [local_moment(other, 16, 59), *(reopen + index * MINUTE for index in range(3))]
+    bars.extend(make_bar(moment, symbol, other_expiry) for moment in other_moments)
 
     session_open = local_moment(day, 18, 0)
     live = tuple(
@@ -144,7 +147,8 @@ def build(
         expiry=expiry,
         day=day,
         other_day=other,
-        bars=tuple(sorted({bar.ts: bar for bar in bars}.values(), key=lambda bar: bar.ts)),
+        other_expiry=other_expiry,
+        bars=tuple(sorted({(bar.expiry, bar.ts): bar for bar in bars}.values(), key=lambda bar: bar.ts)),
         live=live,
         expected_roll=expected_roll,
         roll_start=roll_from,
@@ -156,6 +160,14 @@ def build(
         outside_early=local_moment(day, 8, 30),
         outside_late=local_moment(day, 16, 30),
     )
+
+
+def history_by_contract(check_data: CheckData) -> dict[tuple[str, str], tuple[BarMessage, ...]]:
+    expiries = {bar.expiry for bar in check_data.bars}
+    return {
+        (check_data.symbol, expiry): tuple(bar for bar in check_data.bars if bar.expiry == expiry)
+        for expiry in expiries
+    }
 
 
 def feed_status(check_data: CheckData) -> FeedStatus:
