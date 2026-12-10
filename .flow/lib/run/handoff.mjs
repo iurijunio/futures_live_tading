@@ -1,4 +1,5 @@
-// .flow/handoff.md: where the last run stopped, for the next session. Rewritten at every close.
+// .flow/handoff.md: how the last run closed, for the next session. Rewritten at every close.
+// It holds no git state that can go stale: `branches` reads that live.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readReport } from "../report/report.mjs";
@@ -26,7 +27,7 @@ export function writeHandoff(root, id) {
     `# Handoff: run ${id} (${state.kind})`,
     state.worktree ? `Worktree: ${state.worktree.path} (branch ${featureBranch(id)})` : "No worktree (bugfix).",
     ...stages,
-    "Next: read docs/memory.md, ask the user about the branches `close` listed (merge, remove, commit), then `learn`.",
+    "Written at close. Branches may have changed since: run `branches` for their current state.",
   ];
   writeFileSync(join(root, HANDOFF_FILE), `${lines.join("\n")}\n`);
   return `handoff written: ${HANDOFF_FILE}`;

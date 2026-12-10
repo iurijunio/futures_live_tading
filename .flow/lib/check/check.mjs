@@ -6,6 +6,7 @@ import { isSpecFile, runDirRelative } from "../run/paths.mjs";
 import { changedFiles } from "./changed-files.mjs";
 import { STATIC_OK, isCode, isHarnessFile } from "./file-kinds.mjs";
 import { manualFileProblems } from "./manual-files.mjs";
+import { projectCommands } from "./project-checks.mjs";
 import { personalDataProblems } from "./personal-data.mjs";
 import { secretProblems } from "./secrets-in-text.mjs";
 import { staticValueWarnings } from "./static-values.mjs";
@@ -31,7 +32,7 @@ export function runChecks(root, { limits, checks }) {
     ...secretProblems(root, files),
     ...manualFileProblems(root, files),
   ];
-  for (const line of checks) {
+  for (const line of projectCommands(checks)) {
     const result = runLine(line, { cwd: root });
     if (!result.ok) problems.push(`\`${line}\` failed:\n${tail(result.output, 6)}`);
   }

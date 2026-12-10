@@ -8,6 +8,7 @@ import { record, resolveItem } from "./learn/ledger.mjs";
 import { tokensReport } from "./telemetry/report.mjs";
 import { readState } from "./run/state.mjs";
 import { formatWarnings, runChecks, runFileExposure, runWarnings } from "./check/check.mjs";
+import { missingChecksNotice } from "./check/project-checks.mjs";
 import { readConfig } from "./config.mjs";
 import { formatChecks, preflight } from "./preflight/preflight.mjs";
 import { readReport, summarize } from "./report/report.mjs";
@@ -72,13 +73,14 @@ const COMMANDS = {
     return `${id} ${status}`;
   }],
   check: [0, () => {
-    const problems = runChecks(root, config());
-    const warnings = runWarnings(root);
-    const shown = formatWarnings(warnings);
+    const settings = config();
+    const problems = runChecks(root, settings);
+    const notice = missingChecksNotice(settings.checks);
+    const shown = `${formatWarnings(runWarnings(root))}${notice && `\n${notice}`}`;
     return problems.length ? fail(problems.join("\n") + shown) : `check ok${shown}`;
   }],
   workers: [1, ([id]) => workersOfRun(root, id)],
-  close: [1, ([id]) => [closeRun(root, id), writeHandoff(root, id), exposure(id), branchesReport(root, id)].filter(Boolean).join("\n")],
+  close: [1, ([id]) => [closeRun(root, id), writeHandoff(root, id), exposure(id), checksNotice(), branchesReport(root, id)].filter(Boolean).join("\n")],
   branches: [0, ([id]) => branchesReport(root, id)],
   memory: [0, () => memoryStatus(root)],
   remember: [2, ([kind, ...words]) => `added ${remember(root, kind, words.join(" "))}`],
@@ -92,6 +94,15 @@ function exposure(id) {
     return found.length ? `personal data in the run files (replace with relative paths before committing):\n${found.join("\n")}` : "";
   } catch (error) {
     return "personal-data check could not run (the run folder is unreadable)"; // no error text: it would carry an absolute path
+  }
+}
+
+/** The reminder that the project has no checks, or "". An optional step: a failure is shown, not thrown. */
+function checksNotice() {
+  try {
+    return missingChecksNotice(config().checks);
+  } catch (error) {
+    return `project checks not read: ${error.message}`;
   }
 }
 

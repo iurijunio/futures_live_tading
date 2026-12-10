@@ -2,7 +2,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { adapterOf, roleInSpec } from "../adapters/index.mjs";
-import { readConfig } from "../config.mjs";
+import { isUndecided } from "../check/project-checks.mjs";
+import { readConfig, readProjectSettings } from "../config.mjs";
 import { roleFile } from "../run/paths.mjs";
 import { COORDINATOR_FILE, CONFIG_FILE, FLOW_DIR, GENERATED_IGNORES, LIB_DIR, STANDARDS_FILE, TEMPLATES_DIR } from "../run/paths.mjs";
 import { upsertAgentsBlock } from "./agents-block.mjs";
@@ -10,6 +11,13 @@ import { activeRoles, neutralSkillFiles, skillFiles } from "../roles/roles.mjs";
 import { renderTemplate } from "./template.mjs";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+/** `checks` and `limits` are decided inside the project: a reinstall keeps them. */
+function withProjectSettings(config, target) {
+  const { checks, limits } = readProjectSettings(join(target, FLOW_DIR, CONFIG_FILE));
+  const decided = checks !== undefined && !isUndecided(checks);
+  return { ...config, ...(decided && { checks }), limits: { ...config.limits, ...limits } };
+}
 
 /** Every generated file, and the JSON merges, for the roles the config assigns. */
 function plan(source, config) {
@@ -40,10 +48,11 @@ function plan(source, config) {
 /** The first path segment of each generated file ("opencode.json" stays as is). */
 const topFolders = (paths) => [...new Set(paths.map((path) => path.split("/")[0]))].sort();
 
-function writeNew(path, content, skipped) {
+function writeNew(path, content, skipped, update) {
   if (existsSync(path)) {
-    if (readFileSync(path, "utf8") !== content) skipped.push(path);
-    return;
+    if (readFileSync(path, "utf8") === content) return;
+    skipped.push(path);
+    if (!update) return;
   }
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
@@ -56,14 +65,15 @@ function merge(target, file, change) {
   writeFileSync(path, json(change(current)));
 }
 
-export function install(source, target) {
+/** Returns the files that differed from the new templates: kept as they were, or replaced when `update` is set. */
+export function install(source, target, { update = false } = {}) {
   if (!existsSync(target)) throw new Error(`target does not exist: ${target}`);
-  const config = readConfig(join(source, "harness.config.json"));
+  const config = withProjectSettings(readConfig(join(source, "harness.config.json")), target);
   const skipped = [];
   rmSync(join(target, FLOW_DIR, LIB_DIR), { recursive: true, force: true }); // no stale modules
   cpSync(join(source, "src"), join(target, FLOW_DIR, LIB_DIR), { recursive: true });
   const { files, merges } = plan(source, config);
-  for (const [file, content] of Object.entries(files)) writeNew(join(target, file), content, skipped);
+  for (const [file, content] of Object.entries(files)) writeNew(join(target, file), content, skipped, update);
   for (const [file, change] of Object.entries(merges)) merge(target, file, change);
   upsertAgentsBlock(target, topFolders(Object.keys(files)));
   return skipped;
