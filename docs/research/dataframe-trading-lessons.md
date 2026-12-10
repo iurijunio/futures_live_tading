@@ -1,6 +1,6 @@
 # What to take from dataframe_trading
 
-Study of `C:/Users/mrRobot/Documents/Neturna/dataframe_trading` (MT5, polling), made by a subagent.
+Study of `%USERPROFILE%/Documents/Neturna/dataframe_trading` (MT5, polling), made by a subagent.
 Paths below are relative to that project. Check the code before porting anything.
 
 ## Copy
