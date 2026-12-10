@@ -1,5 +1,5 @@
 VERDICT: pass
-EVIDENCE: Roslyn csc /nologo /target:library /out:C:\Users\mrRobot\AppData\Local\Temp\flow-nt-bridge-probe\compile\BridgeProbe.dll /r:NinjaTrader.Core.dll /r:NinjaTrader.Gui.dll /r:System.dll /r:System.Core.dll /r:v4.0.30319\WPF\WindowsBase.dll /r:...\PresentationCore.dll /r:...\PresentationFramework.dll bridge\ninjatrader\probe\BridgeProbe.cs -> COMPILE_EXIT=0, no compiler diagnostics; node .flow/lib/cli.mjs check -> "check ok" (exit 0).
+EVIDENCE: Roslyn csc /nologo /target:library /out:C:\Users\user\AppData\Local\Temp\flow-nt-bridge-probe\compile\BridgeProbe.dll /r:NinjaTrader.Core.dll /r:NinjaTrader.Gui.dll /r:System.dll /r:System.Core.dll /r:v4.0.30319\WPF\WindowsBase.dll /r:...\PresentationCore.dll /r:...\PresentationFramework.dll bridge\ninjatrader\probe\BridgeProbe.cs -> COMPILE_EXIT=0, no compiler diagnostics; node .flow/lib/cli.mjs check -> "check ok" (exit 0).
 BLOCKING:
 - none
 MINOR:

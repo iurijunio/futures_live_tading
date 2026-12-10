@@ -29,6 +29,11 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
 - Talk only when you dispatched, finished or got stuck: one line each, in the user's language.
 - Never read terminals or full reports; use `node .flow/lib/cli.mjs report`.
 - Put long text in files under `.flow/runs/<run>/`, not on the screen.
+- Replies to the user (questions, spec and plan discussion):
+  - First line: the answer or the decision. No run-up, no restating the question, no closing recap.
+  - A paragraph has at most 2 sentences. Three or more parallel items are a bullet list; options or
+    comparisons are a table; a flow of steps is a numbered list or a mermaid diagram.
+  - At most 15 lines. Longer detail goes to a file (`docs/` or `.flow/runs/<run>/`) and you give the path.
 
 ## Procedure
 0. Spec first. Commit docs/ before `new`: the feature worktree starts from the last commit. New

@@ -29,6 +29,26 @@
         "nt-bridge-probe"
       ],
       "status": "open"
+    },
+    {
+      "id": "8482fc",
+      "kind": "error",
+      "text": "reviewer stopped without report: free quota exhausted; terminal shows 'DeepSeek V4.1 Flash Free' although config asks opencode-go/deepseek-v4.1-flash",
+      "count": 1,
+      "runs": [
+        "nt-bridge-addon"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "747818",
+      "kind": "error",
+      "text": "AddOn default trading-hours lookup ('<SYMBOL> ETH') matches no installed NinjaTrader template; works only with trading_hours set in bridge-addon.json. Review and fake tests did not catch it.",
+      "count": 1,
+      "runs": [
+        "none"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

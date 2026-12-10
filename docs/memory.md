@@ -21,3 +21,4 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - Commit docs to `main` before `new`: feature worktrees branch from `main`, so docs committed elsewhere are invisible to workers.
 - uv is not on PATH; it lives at %APPDATA%/Python/Python313/Scripts/uv.exe. Workers may not commit; the coordinator commits on the feature branch at close.
 - NT8: history requested while disconnected returns NoError with partial bars; use LookupPolicy.Provider and check the connection. Details in docs/research/nt8-probe-results.md.
+- NT8 history of the still-open trading day is incomplete, and delayed live bars carry ~15% of history volume: store bars from history, refetched after the day closes.

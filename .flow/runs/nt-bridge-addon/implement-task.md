@@ -10,7 +10,7 @@ Read first: `docs/features/002-nt-bridge/spec.md`, `plan.md`, and
 The protocol as built is in `packages/contracts/src/contracts/bridge/` with sample frames in
 `packages/contracts/fixtures/bridge/`; the client and fake bridge are in `packages/bridge_client/`.
 Working NinjaScript examples of BarsRequest, menu, logging and connection events:
-`C:/Users/mrRobot/orca/workspaces/futures_live_tading/nt-bridge-probe/bridge/ninjatrader/probe/BridgeProbe.cs`
+`C:/Users/user/orca/workspaces/futures_live_tading/nt-bridge-probe/bridge/ninjatrader/probe/BridgeProbe.cs`
 (read only). Live updates come from `BarsRequest.Update`; do not filter by sender.
 
 ## Compile

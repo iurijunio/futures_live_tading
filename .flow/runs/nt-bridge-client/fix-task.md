@@ -1,7 +1,7 @@
 # Fix: bridge client review
 
 Fix the 3 blocking items in
-`C:/Users/mrRobot/Documents/Neturna/futures_live_tading/.flow/runs/nt-bridge-client/review-report.md`
+`C:/Users/user/Documents/Neturna/futures_live_tading/.flow/runs/nt-bridge-client/review-report.md`
 (`recovery.py:46`, `history.py:38-53` with `client.py:220-221`, `live.py:77-80` with
 `client.py:203`). Read each one in full there.
 
