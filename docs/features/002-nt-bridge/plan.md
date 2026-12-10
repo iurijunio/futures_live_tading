@@ -30,10 +30,10 @@ Owner: `packages/contracts`.
 - Client to bridge: `hello` (token), `history_request` (request_id, symbol, expiry, start, end),
   `subscribe` (request_id, symbol, expiry), `unsubscribe`, `heartbeat`.
 - Bridge to client: `welcome`, `history_chunk` (at most 1000 bars), `history_end` (request_id,
-  count, first_ts, last_ts, data_connected), `subscribed`, `bar`, `feed_status` (connection,
+  count, first_ts, last_ts), `subscribed`, `bar`, `feed_status` (connection,
   connected, delayed, last_tick_ts), `error` (request_id or null, code, detail), `heartbeat`.
 - Error codes: `bad_token`, `bad_version`, `unknown_contract`, `expired_contract`,
-  `request_failed`, `request_timeout`, `simulated_feed`, `invalid_bar`.
+  `request_failed`, `request_timeout`, `data_disconnected`, `simulated_feed`, `invalid_bar`.
 - Bar v2: `schema_version`, `symbol`, `expiry` ("YYYY-MM"), `ts` (UTC bar open, epoch ns), `open`,
   `high`, `low`, `close` (int64 x100), `volume`, `source` ("live" or "history").
 - Heartbeat every 5 s; dead after 15 s.
