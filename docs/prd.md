@@ -26,9 +26,10 @@ and backtesting (they live in `dataframe_trading`), brokers other than NinjaTrad
 ## Features
 <!-- One line each, in delivery order. The id is the folder under docs/features/. -->
 - [x] project-skeleton - uv workspace, shared contracts package, NATS dev setup, lint and tests
-- [ ] nt-bridge - NinjaScript AddOn that exposes history, live bars, orders and positions over TCP
-- [ ] bar-store - storage service that owns the Parquet files and appends bars idempotently
-- [ ] history-backfill - pulls the maximum 1-minute history NinjaTrader gives, then a daily append
+- [ ] nt-bridge - NinjaScript AddOn that exposes history and live bars over TCP, and recovers from drops
+- [ ] bar-store - storage service that owns the Parquet files, appends bars idempotently, applies corrections and reports gaps against the CME calendar (holidays included)
+- [ ] history-backfill - pulls the maximum 1-minute history NinjaTrader gives; after each session re-downloads the day, corrects bars that differ, fills gaps and records the ones it cannot fill
+- [ ] nt-bridge-orders - adds orders and positions to the bridge, limited to allowlisted accounts
 - [ ] sim-execution - execution service that submits, modifies and cancels orders on the SIM account
 - [ ] live-bars - publishes closed 1-minute bars from the bridge to NATS
 - [ ] risk-guard - pre-trade limits, daily loss stop and a kill switch
