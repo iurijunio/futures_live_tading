@@ -308,15 +308,16 @@ namespace NinjaTrader.NinjaScript.AddOns
 
 		private void OnBarsUpdate(object sender, BarsUpdateEventArgs args)
 		{
-			if (!ReferenceEquals(sender, liveRequest) || liveRequest.Bars == null || args.BarsSeries == null)
+			if (liveRequest == null || liveRequest.Bars == null || args.BarsSeries == null)
 				return;
 			Bars bars = liveRequest.Bars;
 			int index = args.MaxIndex;
-			if (index < 0 || index >= bars.Count)
+			if (index < 0 || index >= args.BarsSeries.Count)
 				return;
 			DateTime barTime = args.BarsSeries.GetTime(index);
 			DateTime tick = LastTick(ProbeConfig.CurrentInstrument);
 			ProbeLog.Write("bar_update", "instrument", bars.Instrument.FullName,
+				"sender_type", sender == null ? null : sender.GetType().Name,
 				"bar_index", index, "bar_time_local", barTime, "bar_time_utc", ProbeLog.Utc(barTime),
 				"last_tick_time_local", tick == DateTime.MinValue ? null : (object)tick,
 				"last_tick_time_utc", ProbeLog.Utc(tick), "lag_ms", ProbeLog.LagMs(tick),
