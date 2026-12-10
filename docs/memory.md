@@ -13,7 +13,6 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - Strategies come later from dataframe_trading exports (C:/Users/mrRobot/Documents/Neturna/dataframe_trading); only live runs here.
 - Bars: ts UTC bar-open, prices int64 x100 (dataframe_trading scale); NY+6h session clock only in the strategy adapter.
 - Reuse from dataframe_trading: signals-only strategy contract + params_schema, resample with closed-bar map, ExecutionProfile, levels, sizing; export package v1 (pacote_mesa).
-- Ruff must use the full select list from the owner's code standard (PLR size rules); skeleton shipped with E/F only - fix in the next run.
 - Coordinator runs in the main checkout on `main`; feature branches merge into `main` after the owner approves.
 
 ## Lessons

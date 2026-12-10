@@ -33,5 +33,25 @@ def test_unknown_schema_version_is_a_typed_error() -> None:
     assert error.value.version == SCHEMA_VERSION + 1
 
 
+def test_unknown_version_with_a_different_shape_is_a_typed_error() -> None:
+    payload = msgspec.json.encode({"schema_version": SCHEMA_VERSION + 1, "unrelated": True})
+    with pytest.raises(UnknownSchemaVersionError) as error:
+        decode_bar(payload)
+    assert error.value.version == SCHEMA_VERSION + 1
+
+
+def test_malformed_current_version_is_a_validation_error() -> None:
+    payload = msgspec.json.encode({"schema_version": SCHEMA_VERSION, "symbol": "MNQ"})
+    with pytest.raises(msgspec.ValidationError):
+        decode_bar(payload)
+
+
+def test_encode_rejects_an_unknown_schema_version() -> None:
+    bar = msgspec.structs.replace(sample_bar(), schema_version=SCHEMA_VERSION + 1)
+    with pytest.raises(UnknownSchemaVersionError) as error:
+        encode_bar(bar)
+    assert error.value.version == SCHEMA_VERSION + 1
+
+
 def test_bars_m1_subject() -> None:
     assert bars_m1_subject("MNQ") == "bars.m1.MNQ"

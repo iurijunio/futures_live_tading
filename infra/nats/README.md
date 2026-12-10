@@ -1,8 +1,17 @@
 # Local NATS
 
 This config starts a local NATS server with JetStream enabled. The `nats-server` binary is a native
-executable and is not committed to this repository. Install it from the GitHub releases page and
-put it on your `PATH`: <https://github.com/nats-io/nats-server/releases>.
+executable and is not committed to this repository.
+
+On Linux (x86-64), install a pinned release and put the binary on your `PATH`:
+
+```sh
+VERSION=v2.15.3
+curl -fsSLO "https://github.com/nats-io/nats-server/releases/download/${VERSION}/nats-server-${VERSION}-linux-amd64.tar.gz"
+tar -xzf "nats-server-${VERSION}-linux-amd64.tar.gz"
+sudo install -m 755 "nats-server-${VERSION}-linux-amd64/nats-server" /usr/local/bin/nats-server
+nats-server --version
+```
 
 Run from the repository root so the relative store path resolves under `var/`:
 

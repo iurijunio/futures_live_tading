@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 import pytest
-from domain.instruments import UnknownInstrumentError, get_instrument
+from domain.instruments import PRICE_SCALE, UnknownInstrumentError, get_instrument
 
 
 @pytest.mark.parametrize(
@@ -17,7 +17,7 @@ def test_instrument_spec(symbol: str, tick_size: str, point_value: str) -> None:
     assert instrument.symbol == symbol
     assert instrument.tick_size == Decimal(tick_size)
     assert instrument.point_value == Decimal(point_value)
-    assert instrument.price_scale == 100
+    assert instrument.price_scale == PRICE_SCALE
 
 
 def test_instrument_is_frozen() -> None:

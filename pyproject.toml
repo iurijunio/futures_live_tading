@@ -24,3 +24,11 @@ testpaths = ["packages"]
 [tool.ruff]
 line-length = 110
 target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "B", "BLE", "S110", "SIM", "UP", "PL", "RUF"]
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-statements = 30
+max-branches = 10
