@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "f10efd",
+      "kind": "error",
+      "text": "feature worktree for project-skeleton started from 36a3d3f, not the docs commit 31cfad5 on iurijunio/bichir; worker read docs from ../bichir",
+      "count": 1,
+      "runs": [
+        "project-skeleton"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "9b8ca2",
+      "kind": "suggest",
+      "text": "task Done-when said commit while worker obligations forbid committing; drop 'committed' from task template done-when",
+      "count": 1,
+      "runs": [
+        "project-skeleton"
+      ],
+      "status": "open"
+    }
+  ],
+  "version": 1
+}
