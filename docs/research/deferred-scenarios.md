@@ -39,3 +39,5 @@ when that spec is written.
   session calendar and mark the gaps.
 - live-bars: the platform can report "Connected" while no price arrives (seen after the computer
   slept). Alarm when the market is open and no tick arrives for a configured time.
+- history-backfill: on a delayed feed, history asked while a subscription is open can repeat ticks in
+  the last minutes (seen: volume 30457 instead of 13515). Only the fetch after the day closes is final.

@@ -226,6 +226,8 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 				state.Eligible = contiguous && !state.Stale && !state.Recovering;
 				state.Stale = false;
 				state.LastBarNs = ts;
+				if (gapStart > ts - OneMinuteNs)
+					gapStart = 0;
 			}
 			if (gapStart != 0)
 				StartGap(state, gapStart, ts);
@@ -311,7 +313,10 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 
 		private static long GapStart(LiveState state)
 		{
-			return state.LastSentNs == 0 ? state.LastBarNs : state.LastSentNs + 1;
+			long next = state.LastSentNs == 0 ? state.LastBarNs : state.LastSentNs + 1;
+			// The bar already open at subscribe time is never sent: it was not observed from its
+			// start, and on a delayed feed the ticks are added again on top of the loaded history.
+			return Math.Max(next, state.InitialBarNs + 1);
 		}
 
 		private static BarsRequest CreateRequest(BridgeContract contract)
