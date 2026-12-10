@@ -1,0 +1,44 @@
+// Begins a run. A feature gets its own worktree, branch and board column; a bugfix stays in place.
+import { rmSync } from "node:fs";
+import { run } from "../proc.mjs";
+import { closeRun } from "./close.mjs";
+import { COLUMN, setColumn } from "./board.mjs";
+import { writeCurrentRun } from "./current-run.mjs";
+import { createFeatureWorktree, harnessAdvice, missingHarness, removeFeatureWorktree } from "./feature-worktree.mjs";
+import { createRun } from "./new-run.mjs";
+import { DOCS_DIR } from "../docs/layout.mjs";
+import { runDir, runTempDir } from "./paths.mjs";
+import { readState, withWorktree, writeState } from "./state.mjs";
+
+function attachWorktree(root, id, worktree, config) {
+  const missing = missingHarness(worktree.path, config);
+  if (missing.length) throw new Error(harnessAdvice(missing));
+  writeCurrentRun(worktree.path, { id, temp: runTempDir(id) }); // the worker's guard reads it from its own cwd
+  writeState(root, id, withWorktree(readState(root, id), worktree));
+  return worktree;
+}
+
+/** Returns a one-line description. A failed worktree leaves no active run behind. */
+/** The worktree starts from the last commit, so uncommitted spec docs would be invisible to workers. */
+function uncommittedDocs(root) {
+  const result = run("git", ["status", "--porcelain", "--", DOCS_DIR], { cwd: root });
+  return result.ok && result.stdout.length > 0;
+}
+
+export function beginRun(root, id, kind, config) {
+  if (kind !== "bugfix" && uncommittedDocs(root)) throw new Error("docs/ has uncommitted changes; commit the spec, plan and tasks first (the feature worktree starts from the last commit)");
+  const effective = createRun(root, id, kind);
+  if (effective !== "feature") return `run ${id} (bugfix) created; temp: ${runTempDir(id)}`;
+  let worktree;
+  try {
+    worktree = createFeatureWorktree(root, id);
+    attachWorktree(root, id, worktree, config);
+    const warning = setColumn(root, worktree.selector, COLUMN.todo);
+    return [`run ${id} (feature) created; worktree: ${worktree.path}; temp: ${runTempDir(id)}`, warning].filter(Boolean).join("\n");
+  } catch (error) {
+    closeRun(root, id);
+    rmSync(runDir(root, id), { recursive: true, force: true });
+    const leftover = worktree ? removeFeatureWorktree(root, worktree) : "";
+    throw new Error([error.message, leftover].filter(Boolean).join("\n"));
+  }
+}

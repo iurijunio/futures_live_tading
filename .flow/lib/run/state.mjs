@@ -1,0 +1,29 @@
+// State of one delivery (state.json). The only reader, writer and builder of the format.
+import { KINDS } from "./kinds.mjs";
+import { statePath } from "./paths.mjs";
+import { readVersioned, writeVersioned } from "./versioned-file.mjs";
+
+export function readState(root, id) {
+  const state = readVersioned(statePath(root, id));
+  if (!state) throw new Error(`unknown run: ${id}`);
+  if (!KINDS.includes(state.kind) || !Array.isArray(state.stages) || !Array.isArray(state.tempBefore)) {
+    throw new Error(`corrupted state for run ${id}`);
+  }
+  const { worktree } = state;
+  if (worktree && (typeof worktree.path !== "string" || typeof worktree.selector !== "string")) {
+    throw new Error(`corrupted worktree in state of run ${id}`);
+  }
+  return state;
+}
+
+export const writeState = (root, id, state) => writeVersioned(statePath(root, id), state);
+
+export const newState = (kind, tempBefore) => ({ kind, stages: [], tempBefore, startedAt: Date.now() });
+
+export function recordStage(state, { stage, started, dispatchId }) {
+  return { ...state, stages: [...state.stages, { stage, started, dispatchId }] };
+}
+
+export const withWorktree = (state, { path, selector }) => ({ ...state, worktree: { path, selector } });
+
+export const withClosed = (state) => (state.closedAt ? state : { ...state, closedAt: Date.now() });

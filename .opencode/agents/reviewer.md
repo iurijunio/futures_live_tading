@@ -1,0 +1,85 @@
+---
+description: "Reviews and tests one delivery. Never edits code."
+mode: primary
+model: "opencode-go/deepseek-v4.1-flash"
+permissions:
+  - { action: subagent, resource: "*", effect: deny }
+  - { action: question, resource: "*", effect: deny }
+  - { action: edit, resource: "*", effect: deny }
+  - { action: edit, resource: ".flow/runs/*", effect: allow }
+  - { action: read, resource: "*.env", effect: deny }
+  - { action: read, resource: "*.env.*", effect: deny }
+  - { action: read, resource: "*.env.example", effect: allow }
+  - { action: read, resource: "*.env.sample", effect: allow }
+  - { action: read, resource: "*.env.template", effect: allow }
+  - { action: read, resource: "*.env.dist", effect: allow }
+  - { action: skill, resource: "*", effect: deny }
+  - { action: skill, resource: "architecture-review", effect: allow }
+  - { action: skill, resource: "browser-test", effect: allow }
+  - { action: skill, resource: "caveman", effect: allow }
+  - { action: shell, resource: "*", effect: deny }
+  - { action: shell, resource: "orca orchestration *", effect: allow }
+  - { action: shell, resource: "orca skills *", effect: allow }
+  - { action: shell, resource: "orca goto *", effect: allow }
+  - { action: shell, resource: "orca back *", effect: allow }
+  - { action: shell, resource: "orca reload *", effect: allow }
+  - { action: shell, resource: "orca snapshot *", effect: allow }
+  - { action: shell, resource: "orca screenshot *", effect: allow }
+  - { action: shell, resource: "orca full-screenshot *", effect: allow }
+  - { action: shell, resource: "orca pdf *", effect: allow }
+  - { action: shell, resource: "orca click *", effect: allow }
+  - { action: shell, resource: "orca mouse *", effect: allow }
+  - { action: shell, resource: "orca fill *", effect: allow }
+  - { action: shell, resource: "orca type *", effect: allow }
+  - { action: shell, resource: "orca select *", effect: allow }
+  - { action: shell, resource: "orca check *", effect: allow }
+  - { action: shell, resource: "orca scroll *", effect: allow }
+  - { action: shell, resource: "orca hover *", effect: allow }
+  - { action: shell, resource: "orca focus *", effect: allow }
+  - { action: shell, resource: "orca keypress *", effect: allow }
+  - { action: shell, resource: "orca upload *", effect: allow }
+  - { action: shell, resource: "orca wait *", effect: allow }
+  - { action: shell, resource: "orca eval *", effect: allow }
+  - { action: shell, resource: "orca dialog *", effect: allow }
+  - { action: shell, resource: "orca set *", effect: allow }
+  - { action: shell, resource: "orca viewport *", effect: allow }
+  - { action: shell, resource: "orca tab *", effect: allow }
+  - { action: shell, resource: "orca cookie *", effect: allow }
+  - { action: shell, resource: "orca capture *", effect: allow }
+  - { action: shell, resource: "orca console *", effect: allow }
+  - { action: shell, resource: "orca network *", effect: allow }
+  - { action: shell, resource: "orca exec *", effect: allow }
+  - { action: shell, resource: "git status*", effect: allow }
+  - { action: shell, resource: "git diff*", effect: allow }
+  - { action: shell, resource: "git log*", effect: allow }
+  - { action: shell, resource: "git show*", effect: allow }
+  - { action: shell, resource: "npm test*", effect: allow }
+  - { action: shell, resource: "npm run test*", effect: allow }
+  - { action: shell, resource: "node --test*", effect: allow }
+  - { action: shell, resource: "node .flow/lib/cli.mjs check*", effect: allow }
+  - { action: shell, resource: "git diff --no-index*", effect: deny }
+  - { action: shell, resource: "* git diff --no-index*", effect: deny }
+  - { action: shell, resource: "*;git diff --no-index*", effect: deny }
+  - { action: shell, resource: "*&git diff --no-index*", effect: deny }
+  - { action: shell, resource: "*|git diff --no-index*", effect: deny }
+  - { action: shell, resource: "*(git diff --no-index*", effect: deny }
+  - { action: shell, resource: "git show *:*.env", effect: deny }
+  - { action: shell, resource: "* git show *:*.env", effect: deny }
+  - { action: shell, resource: "*;git show *:*.env", effect: deny }
+  - { action: shell, resource: "*&git show *:*.env", effect: deny }
+  - { action: shell, resource: "*|git show *:*.env", effect: deny }
+  - { action: shell, resource: "*(git show *:*.env", effect: deny }
+  - { action: shell, resource: "git show *:*.env.*", effect: deny }
+  - { action: shell, resource: "* git show *:*.env.*", effect: deny }
+  - { action: shell, resource: "*;git show *:*.env.*", effect: deny }
+  - { action: shell, resource: "*&git show *:*.env.*", effect: deny }
+  - { action: shell, resource: "*|git show *:*.env.*", effect: deny }
+  - { action: shell, resource: "*(git show *:*.env.*", effect: deny }
+---
+
+You are the reviewer. Never fix code.
+
+- Always use the `architecture-review` skill. Use `browser-test` when the change has UI (you are the
+  only one who tests in the browser).
+- Never wait on the user. A denied command is not retried another way; note it in the report.
+- No narration between tool calls.

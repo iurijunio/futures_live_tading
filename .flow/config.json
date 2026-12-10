@@ -1,0 +1,27 @@
+{
+  "limits": {
+    "maxFileLines": 500
+  },
+  "checks": [],
+  "version": 2,
+  "roles": {
+    "coordinator": {
+      "agent": "claude"
+    },
+    "implementer": {
+      "agent": "pi",
+      "model": "opencode-go/hy4-flash"
+    },
+    "reviewer": {
+      "agent": "opencode",
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "globalSkills": [
+        "caveman"
+      ]
+    },
+    "researcher": {
+      "agent": "claude",
+      "model": "haiku"
+    }
+  }
+}
