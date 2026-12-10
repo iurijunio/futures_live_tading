@@ -7,6 +7,8 @@ in `docs/features/002-nt-bridge/spec.md` and the results of the platform probe.
 ## Files
 - `bridge/ninjatrader/addon/MarketData/`.
 
+- AC22 and AC23: low-latency closing and late ticks.
+
 ## Limits
 - No orders or account access.
 - Time conversion lives in a single class.
