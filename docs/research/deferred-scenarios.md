@@ -1,0 +1,27 @@
+# Scenarios deferred to later features
+
+Found while reviewing the `nt-bridge` spec. Each one goes into the spec of the feature named here
+when that spec is written.
+
+## bar-store
+- Find holes inside a day against the CME calendar, including holidays and half days. A minute with
+  no trades looks the same as a missing bar until it is downloaded again.
+- Append idempotently; when a history bar and a live bar differ, history wins.
+- Validate OHLC coherence and duplicate timestamps, flag outliers and zero volume, log every load.
+- Atomic writes with rollback, and a single writer.
+- Keep unfillable gaps recorded so backtests can skip or flag those days.
+- Keep the last stored time per contract and give it to the bridge client as "since" after a restart.
+
+## history-backfill
+- Download each day again after the session and the next morning; providers revise past bars.
+- Refuse a partial day instead of replacing what is stored.
+- Choose the contract to follow, handle rolls, and build any continuous series from raw prices.
+- Retry ranges that came back short; an empty reply is not proof there was no trading.
+
+## live-bars
+- Alert when the feed says it is connected but no bar arrives while the market is open, for example
+  after the PC sleeps.
+
+## sim-execution and risk-guard
+- See `dataframe-trading-lessons.md`: order journal before sending, protect-only on a stale
+  snapshot, daily loss lock, kill switch, alerts outside the screen.
