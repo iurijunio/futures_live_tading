@@ -59,6 +59,46 @@
         "nt-bridge-client"
       ],
       "status": "open"
+    },
+    {
+      "id": "a267b8",
+      "kind": "suggest",
+      "text": "Add a repo script and CI step for the Roslyn compile of the AddOn: it is a repeated manual step and currently only a temporary script exists.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-addon"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8aa56c",
+      "kind": "suggest",
+      "text": "Add one pytest case that invokes `scripts/check_bridge.py --fake`, so the AC21 runner is covered by `uv run pytest` on Linux too.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-addon"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "3b73dc",
+      "kind": "suggest",
+      "text": "Register `scripts/check_static.py` and the Python gates in `.flow/config.json` `checks`; the report cannot edit `.flow/` under this task's rules.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-addon"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "91cfdb",
+      "kind": "suggest",
+      "text": "Add the C# fixture round-trip test from M16 so the shared JSON fixtures are checked automatically on Windows.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-addon"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

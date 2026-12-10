@@ -7,7 +7,7 @@ import { learnReport } from "./learn/learn.mjs";
 import { record, resolveItem } from "./learn/ledger.mjs";
 import { tokensReport } from "./telemetry/report.mjs";
 import { readState } from "./run/state.mjs";
-import { runChecks } from "./check/check.mjs";
+import { formatWarnings, runChecks, runFileExposure, runWarnings } from "./check/check.mjs";
 import { readConfig } from "./config.mjs";
 import { formatChecks, preflight } from "./preflight/preflight.mjs";
 import { readReport, summarize } from "./report/report.mjs";
@@ -73,15 +73,27 @@ const COMMANDS = {
   }],
   check: [0, () => {
     const problems = runChecks(root, config());
-    return problems.length ? fail(problems.join("\n")) : "check ok";
+    const warnings = runWarnings(root);
+    const shown = formatWarnings(warnings);
+    return problems.length ? fail(problems.join("\n") + shown) : `check ok${shown}`;
   }],
   workers: [1, ([id]) => workersOfRun(root, id)],
-  close: [1, ([id]) => `${closeRun(root, id)}\n${writeHandoff(root, id)}\n${branchesReport(root, id)}`],
+  close: [1, ([id]) => [closeRun(root, id), writeHandoff(root, id), exposure(id), branchesReport(root, id)].filter(Boolean).join("\n")],
   branches: [0, ([id]) => branchesReport(root, id)],
   memory: [0, () => memoryStatus(root)],
   remember: [2, ([kind, ...words]) => `added ${remember(root, kind, words.join(" "))}`],
   release: [1, ([id]) => releaseRun(root, id)],
 };
+
+/** Personal data in the run's committed files, or "". An optional step: a failure is shown, not thrown. */
+function exposure(id) {
+  try {
+    const found = runFileExposure(root, id);
+    return found.length ? `personal data in the run files (replace with relative paths before committing):\n${found.join("\n")}` : "";
+  } catch (error) {
+    return "personal-data check could not run (the run folder is unreadable)"; // no error text: it would carry an absolute path
+  }
+}
 
 function main() {
   const { values, positionals } = parseArgs({

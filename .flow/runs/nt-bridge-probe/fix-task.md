@@ -1,7 +1,7 @@
 # Fix: nt-bridge platform probe
 
 Fix the two blocking items from the review, in `bridge/ninjatrader/probe/`. Full report with the
-minor items: `C:/Users/mrRobot/Documents/Neturna/futures_live_tading/.flow/runs/nt-bridge-probe/review-report.md`.
+minor items: `C:/Users/user/Documents/Neturna/futures_live_tading/.flow/runs/nt-bridge-probe/review-report.md`.
 Fix a minor item only if it affects whether the four questions can be answered.
 
 1. `BridgeProbe.cs` live updates: subscribe `liveRequest.Update` (`EventHandler<BarsUpdateEventArgs>`)

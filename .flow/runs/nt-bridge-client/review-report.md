@@ -4,7 +4,7 @@ VERDICT: fail
 
 EVIDENCE: `uv run pytest -q` -> `79 passed in 0.51s`; `uv run ruff check .` -> `All checks passed!`;
 `uv run ruff format --check .` -> `89 files already formatted`; `node .flow/lib/cli.mjs check` -> `check ok`.
-Failing probes (scripts in `C:\Users\mrRobot\AppData\Local\Temp\flow-nt-bridge-client\`):
+Failing probes (scripts in `C:\Users\user\AppData\Local\Temp\flow-nt-bridge-client\`):
 `probe_errors.py` -> `Task exception was never retrieved ... BridgeClient._recover ... ConnectionResetError: peer reset`,
 `recovering after failed send: True`, `history requests attempted: 0`, `event after live bar: NONE (bar buffered forever)`;
 same script -> `reconnect delays after a late reply: [1.0]`, `connection still open: False`;
