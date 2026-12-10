@@ -60,6 +60,15 @@ def last_completed_session(today: date | None = None) -> date:
     return day
 
 
+def session_start(trading_day: date) -> datetime:
+    """The 18:00 ET open that begins a trading day, on the evening before it.
+
+    The evening after the last completed day belongs to a session that is still open,
+    and the provider does not return it in full yet.
+    """
+    return local_moment(trading_day - timedelta(days=1), 18, 0)
+
+
 def front_expiry(day: date) -> str:
     month = ((day.month - 1) // 3 + 1) * 3
     year = day.year
@@ -123,13 +132,15 @@ def build(
     ]
     other = opposite_day(day)
     other_expiry = front_expiry(other)
-    reopen = local_moment(other, 18, 0)
+    reopen = session_start(other)
     other_moments = [local_moment(other, 16, 59), *(reopen + index * MINUTE for index in range(3))]
     bars.extend(make_bar(moment, symbol, other_expiry) for moment in other_moments)
 
-    session_open = local_moment(day, 18, 0)
+    session_open = session_start(day)
+    bars.extend(make_bar(session_open + index * MINUTE, symbol, expiry) for index in range(3))
+    evening = local_moment(day, 18, 0)
     live = tuple(
-        BarEvent(make_bar(session_open + index * MINUTE, symbol, expiry, "live"), 0) for index in range(3)
+        BarEvent(make_bar(evening + index * MINUTE, symbol, expiry, "live"), 0) for index in range(3)
     )
 
     expected_roll: tuple[BarMessage, ...] = ()
@@ -154,7 +165,7 @@ def build(
         roll_start=roll_from,
         roll_end=roll_to,
         session_open=session_open,
-        other_session_open=local_moment(other, 18, 0),
+        other_session_open=reopen,
         last_break=local_moment(day, 16, 59),
         other_last_break=local_moment(other, 16, 59),
         outside_early=local_moment(day, 8, 30),
