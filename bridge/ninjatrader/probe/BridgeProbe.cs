@@ -16,6 +16,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 {
 	internal static class ProbeConfig
 	{
+		public const int LiveBarsBack = 100;
 		public const string CurrentInstrument = "MNQ 03-27";
 		public const string ExpiredInstrument = "MNQ 09-26";
 		public const string TradingHoursTemplate = "CME US Index Futures ETH";
@@ -277,7 +278,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 			Unsubscribe();
 			liveInstrument = instrument;
 			liveInstrument.MarketDataUpdate += OnMarketData;
-			liveRequest = NewRequest(instrument, hours, DateTime.Now.AddDays(-1), DateTime.Now);
+			liveRequest = Configure(new BarsRequest(instrument, ProbeConfig.LiveBarsBack), hours);
 			liveRequest.Update += OnBarsUpdate;
 			liveRequest.Request(OnLiveRequest);
 		}
@@ -287,6 +288,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 			ProbeLog.Write("subscribe_result", "instrument", request.Instrument.FullName,
 				"error_code", code, "detail", message,
 				"bar_count", request.Bars == null ? 0 : request.Bars.Count,
+				"tail", request.Bars == null ? null : Tail(request.Bars, request.Bars.Count - 1),
 				"time_zone", ProbeLog.Zone.Id, "merge_policy", request.MergePolicy,
 				"trading_hours", request.TradingHours == null ? null : request.TradingHours.Name);
 			if (code != ErrorCode.NoError || !ReferenceEquals(request, liveRequest))
@@ -318,11 +320,23 @@ namespace NinjaTrader.NinjaScript.AddOns
 			DateTime tick = LastTick(ProbeConfig.CurrentInstrument);
 			ProbeLog.Write("bar_update", "instrument", bars.Instrument.FullName,
 				"sender_type", sender == null ? null : sender.GetType().Name,
+				"min_index", args.MinIndex, "series_count", args.BarsSeries.Count, "bars_count", bars.Count,
+				"tail", Tail(args.BarsSeries, args.BarsSeries.Count - 1),
 				"bar_index", index, "bar_time_local", barTime, "bar_time_utc", ProbeLog.Utc(barTime),
 				"last_tick_time_local", tick == DateTime.MinValue ? null : (object)tick,
 				"last_tick_time_utc", ProbeLog.Utc(tick), "lag_ms", ProbeLog.LagMs(tick),
 				"time_zone", ProbeLog.Zone.Id, "merge_policy", liveRequest.MergePolicy,
 				"trading_hours", bars.TradingHours == null ? null : bars.TradingHours.Name);
+		}
+
+		private static string Tail(Bars series, int last)
+		{
+			var text = new StringBuilder();
+			for (int i = Math.Max(0, last - 2); i <= last; i++)
+				text.Append(i).Append(' ').Append(series.GetTime(i).ToString("HH:mm:ss"))
+					.Append(" c=").Append(series.GetClose(i).ToString(CultureInfo.InvariantCulture))
+					.Append(" v=").Append(series.GetVolume(i)).Append("; ");
+			return text.ToString();
 		}
 
 		private void OnMarketData(object sender, MarketDataEventArgs args)
@@ -396,19 +410,22 @@ namespace NinjaTrader.NinjaScript.AddOns
 
 		private static BarsRequest NewRequest(Instrument instrument, TradingHours hours, DateTime from, DateTime to)
 		{
-			return new BarsRequest(instrument, from, to)
+			return Configure(new BarsRequest(instrument, from, to), hours);
+		}
+
+		private static BarsRequest Configure(BarsRequest request, TradingHours hours)
+		{
+			request.BarsPeriod = new BarsPeriod
 			{
-				BarsPeriod = new BarsPeriod
-				{
-					BarsPeriodType = BarsPeriodType.Minute,
-					Value = 1,
-					MarketDataType = MarketDataType.Last
-				},
-				TradingHours = hours,
-				MergePolicy = MergePolicy.DoNotMerge,
-				LookupPolicy = LookupPolicies.Provider,
-				IsResetOnNewTradingDay = false
+				BarsPeriodType = BarsPeriodType.Minute,
+				Value = 1,
+				MarketDataType = MarketDataType.Last
 			};
+			request.TradingHours = hours;
+			request.MergePolicy = MergePolicy.DoNotMerge;
+			request.LookupPolicy = LookupPolicies.Provider;
+			request.IsResetOnNewTradingDay = false;
+			return request;
 		}
 
 		private static void LogHistory(HistoryReply reply)
