@@ -4,7 +4,7 @@ BLOCKING:
 - none
 MINOR:
 - The feature worktree is based on commit 36a3d3f and contains no `docs/`; I read the spec, plan and constitution from `../bichir/docs/` without modifying them.
-- `uv` was not on PATH in this shell; checks used `/c/Users/mrRobot/AppData/Roaming/Python/Python313/Scripts/uv.exe` with the uv cache inside the flow temp folder.
+- `uv` was not on PATH in this shell; checks used `/c/Users/user/AppData/Roaming/Python/Python313/Scripts/uv.exe` with the uv cache inside the flow temp folder.
 - The done-when asks for a commit but the Obligations forbid committing, so all changes are left uncommitted on `feature/project-skeleton` for the coordinator.
 - The 17:00 NY boundary is treated as the start of the break and returns no trading day; 16:59 still belongs to the closing day.
 SUGGEST:

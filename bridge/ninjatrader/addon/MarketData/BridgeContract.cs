@@ -22,6 +22,19 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 		public TradingHours Hours { get; private set; }
 		public string Expiry { get; private set; }
 
+		// NinjaTrader dates a futures expiry on the first day of the contract month, so the contract
+		// counts as expired only after that month ends. History of expired contracts stays available.
+		public bool IsExpired
+		{
+			get
+			{
+				DateTime expiry = Instrument.Expiry;
+				if (expiry == DateTime.MinValue)
+					return false;
+				return DateTime.UtcNow >= new DateTime(expiry.Year, expiry.Month, 1).AddMonths(1);
+			}
+		}
+
 		public static string Resolve(string symbol, string expiry, BridgeConfig config, out BridgeContract contract)
 		{
 			contract = null;
@@ -35,8 +48,6 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 			Instrument instrument = Find(name);
 			if (instrument == null)
 				return BridgeCodes.UnknownContract;
-			if (instrument.Expiry != DateTime.MinValue && instrument.Expiry.Date < DateTime.UtcNow.Date)
-				return BridgeCodes.ExpiredContract;
 			TradingHours hours = FindHours(symbol, config);
 			if (hours == null)
 				return BridgeCodes.UnknownContract;

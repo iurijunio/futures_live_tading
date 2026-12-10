@@ -83,6 +83,11 @@ namespace NinjaTrader.NinjaScript.AddOns.Bridge.MarketData
 				BridgeContract contract = Resolve(symbol, expiry, requestId, reply);
 				if (contract == null)
 					return;
+				if (contract.IsExpired)
+				{
+					reply(BridgeMessages.Error(requestId, BridgeCodes.ExpiredContract, "contract is expired"));
+					return;
+				}
 				Hook(contract);
 				lock (gate)
 				{
