@@ -25,9 +25,12 @@ bar that nobody is told about is the worst failure.
 - Prices are int64 x100, rounded to the nearest value. A price off the tick grid or an incoherent
   OHLC is a typed error.
 - Each bar says whether it came from the live stream or from history.
-- A bar is closed when a tick of a later minute arrives, or when data time passes its end by a grace
-  period, so the last bar before the daily break does not wait for the next session. The PC clock
-  never decides this, since data can be delayed.
+- Latency is minimal. A bar is closed and sent as soon as a tick of a later minute arrives, or 1 s
+  (configurable) after data time passes its end, whichever comes first. So a quiet minute, or the
+  last bar before the daily break, does not wait for the next trade.
+- Data time is the last tick's time plus the time elapsed since it arrived, measured with a
+  monotonic clock. The PC's wall clock never decides this, so delayed data works the same as
+  real-time data.
 - A closed bar is never invented, interpolated or sent while still forming. A bar whose close time
   is ahead of the last tick's data time is still forming.
 - A price with no value (NinjaTrader sends the lowest possible number) is discarded.
@@ -68,6 +71,10 @@ Live bars
 - AC13: When a minute was not observed from its start (new subscription or feed returning), it is
   not sent as a live bar; it is fetched from history.
 - AC14: When the contract is expired or unknown, subscribing returns a typed error.
+- AC22: When a tick of the next minute arrives, the closed bar is sent immediately, without waiting
+  for the 1 s tolerance. With no tick, it is sent 1 s after data time passes the minute.
+- AC23: When a live bar is sent, it carries how long after its end it was sent. When a tick arrives
+  for a bar already sent, the client is told which bar; history later gives its final values.
 
 Recovery and status
 - AC15: When the connection drops, the client reconnects with increasing delays and restores its

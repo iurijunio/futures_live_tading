@@ -22,6 +22,12 @@ when that spec is written.
 - Alert when the feed says it is connected but no bar arrives while the market is open, for example
   after the PC sleeps.
 
+## strategy-runner and sim-execution: latency
+- Send the order before writing anything to storage.
+- Drop an entry that is more than 30 s late instead of filling at a stale price.
+- Record the delay from the minute turn to the order, and show it.
+- Signals use closed bars only; entry is at the open of the next minute, as in the backtest.
+
 ## sim-execution and risk-guard
 - See `dataframe-trading-lessons.md`: order journal before sending, protect-only on a stale
   snapshot, daily loss lock, kill switch, alerts outside the screen.
