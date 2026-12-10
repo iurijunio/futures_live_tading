@@ -13,7 +13,9 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - Strategies come later from dataframe_trading exports (C:/Users/mrRobot/Documents/Neturna/dataframe_trading); only live runs here.
 - Bars: ts UTC bar-open, prices int64 x100 (dataframe_trading scale); NY+6h session clock only in the strategy adapter.
 - Reuse from dataframe_trading: signals-only strategy contract + params_schema, resample with closed-bar map, ExecutionProfile, levels, sizing; export package v1 (pacote_mesa).
-- Ruff must use the full select list from ~/.claude/standards (PLR size rules); skeleton shipped with E/F only - fix in the next run.
+- Ruff must use the full select list from the owner's code standard (PLR size rules); skeleton shipped with E/F only - fix in the next run.
+- Coordinator runs in the main checkout on `main`; feature branches merge into `main` after the owner approves.
+
 ## Lessons
-- Feature worktrees start from main/init, not this branch: docs are read from ../bichir/docs until the base is fixed; tell workers the docs path.
+- Commit docs to `main` before `new`: feature worktrees branch from `main`, so docs committed elsewhere are invisible to workers.
 - uv is not on PATH; it lives at %APPDATA%/Python/Python313/Scripts/uv.exe. Workers may not commit; the coordinator commits on the feature branch at close.
