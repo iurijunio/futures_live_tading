@@ -288,7 +288,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 			ProbeLog.Write("subscribe_result", "instrument", request.Instrument.FullName,
 				"error_code", code, "detail", message,
 				"bar_count", request.Bars == null ? 0 : request.Bars.Count,
-				"tail", request.Bars == null ? null : Tail(request.Bars, request.Bars.Count - 1),
+				"tail", request.Bars == null ? null : Tail(request.Bars.BarsSeries, request.Bars.Count - 1),
 				"time_zone", ProbeLog.Zone.Id, "merge_policy", request.MergePolicy,
 				"trading_hours", request.TradingHours == null ? null : request.TradingHours.Name);
 			if (code != ErrorCode.NoError || !ReferenceEquals(request, liveRequest))
@@ -329,7 +329,7 @@ namespace NinjaTrader.NinjaScript.AddOns
 				"trading_hours", bars.TradingHours == null ? null : bars.TradingHours.Name);
 		}
 
-		private static string Tail(Bars series, int last)
+		private static string Tail(BarsSeries series, int last)
 		{
 			var text = new StringBuilder();
 			for (int i = Math.Max(0, last - 2); i <= last; i++)
