@@ -31,3 +31,11 @@ when that spec is written.
 ## sim-execution and risk-guard
 - See `dataframe-trading-lessons.md`: order journal before sending, protect-only on a stale
   snapshot, daily loss lock, kill switch, alerts outside the screen.
+
+## Found while checking nt-bridge on the real platform
+- history-backfill: history of the trading day still open is incomplete (the evening part and any
+  outage can be missing). Fetch every trading day again after it closes before treating it as final.
+- bar-store: a missing interval is not an error from the bridge; compare each stored day with the
+  session calendar and mark the gaps.
+- live-bars: the platform can report "Connected" while no price arrives (seen after the computer
+  slept). Alarm when the market is open and no tick arrives for a configured time.
