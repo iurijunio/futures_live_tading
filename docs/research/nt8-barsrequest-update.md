@@ -17,7 +17,7 @@ Use: the nt-bridge AddOn needs a live bar feed from a BarsRequest.
 - BarsRequest help page (official, undated) - https://ninjatrader.com/support/helpGuides/nt8/barsrequest.htm (redirects to https://static.ninjatrader.com/support/helpGuides/nt8/barsrequest.htm)
 - BarsRequest docs (official, undated) - https://docs.ninjatrader.com/ninjascript/barsrequest.md
 - Request() help page (official, undated) - https://ninjatrader.com/support/helpguides/nt8/request.htm
-- Local: `C:\Users\mrRobot\Documents\NinjaTrader 8\bin\Custom\SuperDomColumns\@Volume.cs` lines 328-359 (Update subscribe/unsubscribe, Request callback)
+- Local: `%USERPROFILE%\Documents\NinjaTrader 8\bin\Custom\SuperDomColumns\@Volume.cs` lines 328-359 (Update subscribe/unsubscribe, Request callback)
 - Local: `C:\Program Files\NinjaTrader 8\bin\NinjaTrader.Core.xml` lines 206-296 (BarsRequest members: `Update` event at 292, `Request` at 286; `Bars` class has no BarsUpdate event)
 - Forum threads (community, dates not retrieved; discourse pages 404 or unreachable): https://forum.ninjatrader.com/forum/ninjatrader-8/add-on-development/1117913-barsrequest-update-barsseries-getask-getbid?p=1117929 and https://forum.ninjatrader.com/forum/ninjatrader-8/add-on-development/101905-barrequest-update?p=801506
 
