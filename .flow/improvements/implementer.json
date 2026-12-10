@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "id": "7eaa26",
+      "kind": "suggest",
+      "text": "Add a small CI script for the code-standard file-length limit; ruff does not enforce the <=500-line file rule.",
+      "count": 1,
+      "runs": [
+        "skeleton-minors"
+      ],
+      "status": "open"
+    }
+  ],
+  "version": 1
+}

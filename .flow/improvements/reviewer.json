@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": "c9f0ce",
+      "kind": "suggest",
+      "text": "pyproject.toml [tool.ruff] enables only the default E/F rules, so the standard's size limits (function <= 40 lines, file <= 500, <= 5 parameters) and import order are not machine-checked; add `[tool.ruff.lint] select = [\"E\", \"F\", \"I\", \"UP\", \"B\", \"SIM\", \"PLR0913\"]` (or a small `scripts/check_sizes.py` wired into `checks` in `.flow/config.json`) so the standard is enforced rather than remembered.",
+      "count": 1,
+      "runs": [
+        "project-skeleton"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "419b32",
+      "kind": "suggest",
+      "text": "`.flow/config.json` has `\"checks\": []`, so `node .flow/lib/cli.mjs check` only enforces file size and",
+      "count": 1,
+      "runs": [
+        "skeleton-minors"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8df9f8",
+      "kind": "suggest",
+      "text": "infra/nats/README.md: the pinned download is installed and executed without a checksum; nats releases",
+      "count": 1,
+      "runs": [
+        "skeleton-minors"
+      ],
+      "status": "open"
+    }
+  ],
+  "version": 1
+}
