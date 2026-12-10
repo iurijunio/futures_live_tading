@@ -3,7 +3,7 @@ name = "futures-live-trading"
 version = "0.1.0"
 description = "Workspace for the futures live trading platform."
 requires-python = ">=3.13"
-dependencies = ["domain==0.1.0", "contracts==0.1.0"]
+dependencies = ["domain==0.1.0", "contracts==0.1.0", "bridge_client==0.1.0"]
 
 [tool.uv]
 package = false
@@ -14,6 +14,7 @@ members = ["packages/*", "services/*"]
 [tool.uv.sources]
 domain = { workspace = true }
 contracts = { workspace = true }
+bridge_client = { workspace = true }
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "ruff==0.17.6"]

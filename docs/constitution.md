@@ -17,6 +17,8 @@ Rules every agent follows in this project. Short, checkable, no wishes.
   NATS, no files, no network, no clock (time is passed in).
 - `packages/contracts/` - every message that crosses a process boundary: bus subjects, `msgspec`
   structs with a `schema_version`, encode and decode. Bridge wire protocol lives here too.
+- `packages/bridge_client/` - shared asyncio bridge client and fake bridge for tests; network code
+  that imports `contracts` and `domain` but never another service.
 - `services/<name>/` - one process per service (`bar_store`, `history_backfill`, `live_bars`,
   `execution`, `risk_guard`, `strategy_runner`). A service imports `domain` and `contracts`, never
   another service.

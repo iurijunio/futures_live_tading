@@ -1,0 +1,10 @@
+[project]
+name = "bridge_client"
+version = "0.1.0"
+description = "Asyncio bridge client and fake NinjaTrader bridge for tests."
+requires-python = ">=3.13"
+dependencies = ["contracts==0.1.0", "domain==0.1.0"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
