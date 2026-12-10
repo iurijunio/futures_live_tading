@@ -1,0 +1,36 @@
+# PRD: futures live trading platform
+
+## Vision
+A self-hosted platform that trades CME micro futures (MNQ, MES, MGC) automatically. It keeps a
+1-minute bar history per instrument, appends new bars every day, and runs strategies live through
+NinjaTrader 8. It starts on the free NinjaTrader license (SIM account, delayed data) and must reach a
+real account without a rewrite. Strategies are researched and validated in the separate
+`dataframe_trading` project; this platform only runs them live.
+
+## Users
+- One trader-developer (the owner). Needs strategies validated elsewhere to run unattended on live
+  data, with risk limits, on Windows today and on Linux later.
+
+## Scope
+In: backend microservices, a NinjaTrader 8 bridge, 1-minute bar history, automatic strategy
+execution with risk limits, SIM first and a real account later.
+Out, for now: frontend (comes after the backend runs), ticks and order book data, strategy research
+and backtesting (they live in `dataframe_trading`), brokers other than NinjaTrader.
+
+## Milestones
+- M1: history and SIM orders. Bars flow from NinjaTrader into storage (full backfill plus daily
+  append), and the backend can submit, modify and cancel orders on the SIM account.
+- M2: automatic trading in SIM. Live bars, strategy runner, risk guard, end to end.
+- M3: strategies exported from `dataframe_trading` run here. Then a real account.
+
+## Features
+<!-- One line each, in delivery order. The id is the folder under docs/features/. -->
+- [ ] project-skeleton - uv workspace, shared contracts package, NATS dev setup, lint and tests
+- [ ] nt-bridge - NinjaScript AddOn that exposes history, live bars, orders and positions over TCP
+- [ ] bar-store - storage service that owns the Parquet files and appends bars idempotently
+- [ ] history-backfill - pulls the maximum 1-minute history NinjaTrader gives, then a daily append
+- [ ] sim-execution - execution service that submits, modifies and cancels orders on the SIM account
+- [ ] live-bars - publishes closed 1-minute bars from the bridge to NATS
+- [ ] risk-guard - pre-trade limits, daily loss stop and a kill switch
+- [ ] strategy-runner - runs strategies on live bars and sends order intents through the risk guard
+- [ ] strategy-import - loads strategies exported from `dataframe_trading`
