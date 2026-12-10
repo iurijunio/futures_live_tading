@@ -23,6 +23,7 @@ ITEMS = (
 )
 MAX_CHUNK_BARS = 1000
 SECOND_CONNECTION = 2
+LIVE_BARS_COMPARED = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +225,7 @@ class Checker:
     async def live_matches_history(self) -> None:
         drain(self.client)
         await self.client.subscribe(self.data.symbol, self.data.expiry)
-        events = await collect_bars(self.client, 3 if self.fake else 1, self.live_seconds)
+        events = await collect_bars(self.client, LIVE_BARS_COMPARED, self.live_seconds)
         await self.client.unsubscribe(self.data.symbol, self.data.expiry)
         if not events:
             self.reporter.add(
