@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 NEW_YORK = ZoneInfo("America/New_York")
+SATURDAY_WEEKDAY = 5
 BREAK_START = time(17, 0)
 BREAK_END = time(18, 0)
 TRADING_DAY_WEEKDAYS = frozenset({0, 1, 2, 3, 4})
@@ -12,7 +13,7 @@ def trading_day(ts: datetime) -> date | None:
     if ts.tzinfo is None or ts.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
     local = ts.astimezone(NEW_YORK)
-    if local.weekday() == 5:
+    if local.weekday() == SATURDAY_WEEKDAY:
         return None
     local_time = local.time()
     if BREAK_START <= local_time < BREAK_END:
