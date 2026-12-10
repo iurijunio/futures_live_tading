@@ -53,7 +53,11 @@ real token.
 
 ## Compile
 
-Open the NinjaScript Editor and press F5. There must be no errors. The same files compile with:
+NinjaScript does not reference the JSON library by default. Once, in the NinjaScript Editor,
+right-click the code, choose **References...**, **Add**, and select `Newtonsoft.Json.dll` from
+`C:/Program Files/NinjaTrader 8/bin`. Without it the build fails with `CS0246` on `JObject`.
+
+Then press F5. There must be no errors. The same files compile with:
 
 ```sh
 csc -target:library -langversion:7.3 -out:NtBridge.dll \
