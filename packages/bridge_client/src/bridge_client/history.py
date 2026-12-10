@@ -17,6 +17,7 @@ HistoryFuture = asyncio.Future[tuple[BarMessage, ...]]
 class _Pending:
     future: HistoryFuture
     bars: list[BarMessage] = field(default_factory=list)
+    chunks: int = 0
 
 
 class HistoryTracker:
@@ -24,6 +25,7 @@ class HistoryTracker:
 
     def __init__(self) -> None:
         self._pending: dict[int, _Pending] = {}
+        self.last_chunk_count = 0
 
     def start(self, request_id: int) -> HistoryFuture:
         if request_id in self._pending:
@@ -35,17 +37,23 @@ class HistoryTracker:
     def discard(self, request_id: int) -> None:
         self._pending.pop(request_id, None)
 
+    def chunk_count(self, request_id: int) -> int:
+        pending = self._pending.get(request_id)
+        return 0 if pending is None else pending.chunks
+
     def add_chunk(self, chunk: HistoryChunk) -> HistoryIncompleteError | None:
         pending = self._pending.get(chunk.request_id)
         if pending is None:
             return HistoryIncompleteError(chunk.request_id, "chunk for an unknown request")
         pending.bars.extend(chunk.bars)
+        pending.chunks += 1
         return None
 
     def finish(self, end: HistoryEnd) -> HistoryIncompleteError | None:
         pending = self._pending.pop(end.request_id, None)
         if pending is None:
             return HistoryIncompleteError(end.request_id, "end marker for an unknown request")
+        self.last_chunk_count = pending.chunks
         bars = tuple(sorted(pending.bars, key=lambda bar: bar.ts))
         error = self._check(end, bars)
         if error is None:

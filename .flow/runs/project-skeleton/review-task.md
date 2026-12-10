@@ -1,9 +1,9 @@
 # Review: project-skeleton
 
 ## Goal
-Review the uncommitted changes in the feature worktree `C:/Users/mrRobot/orca/workspaces/futures_live_tading/project-skeleton`
+Review the uncommitted changes in the feature worktree `C:/Users/user/orca/workspaces/futures_live_tading/project-skeleton`
 against the spec and the standards. The docs are not in that worktree; read them from
-`C:/Users/mrRobot/orca/workspaces/futures_live_tading/bichir/docs/` (spec and plan under
+`C:/Users/user/orca/workspaces/futures_live_tading/bichir/docs/` (spec and plan under
 `features/001-project-skeleton/`, plus `constitution.md`) and `.flow/code-standards.md`.
 
 ## Check

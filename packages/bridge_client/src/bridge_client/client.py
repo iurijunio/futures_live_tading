@@ -50,6 +50,7 @@ class BridgeClient:
         self._history = HistoryTracker()
         self._live = LiveFeed(self.events)
         self._next_request_id = 1
+        self.last_history_chunk_count = 0
         self._retry_delay = config.reconnect_base_delay
         self._running = False
 
@@ -91,7 +92,9 @@ class BridgeClient:
         future = self._history.start(request_id)
         try:
             await connection.send(HistoryRequest(PROTOCOL_VERSION, request_id, symbol, expiry, start, end))
-            return await asyncio.wait_for(future, self.config.history_timeout)
+            bars = await asyncio.wait_for(future, self.config.history_timeout)
+            self.last_history_chunk_count = self._history.last_chunk_count
+            return bars
         except TimeoutError as exc:
             raise BridgeTimeoutError(f"history {request_id}") from exc
         finally:
