@@ -4,9 +4,25 @@ requires-python = ">=3.13"
 
 [manifest]
 members = [
+    "bridge-client",
     "contracts",
     "domain",
     "futures-live-trading",
+]
+
+[[package]]
+name = "bridge-client"
+version = "0.1.0"
+source = { editable = "packages/bridge_client" }
+dependencies = [
+    { name = "contracts" },
+    { name = "domain" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "contracts", editable = "packages/contracts" },
+    { name = "domain", editable = "packages/domain" },
 ]
 
 [[package]]
@@ -49,6 +65,7 @@ name = "futures-live-trading"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "bridge-client" },
     { name = "contracts" },
     { name = "domain" },
 ]
@@ -61,6 +78,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "bridge-client", editable = "packages/bridge_client" },
     { name = "contracts", editable = "packages/contracts" },
     { name = "domain", editable = "packages/domain" },
 ]
