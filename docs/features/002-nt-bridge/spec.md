@@ -28,7 +28,11 @@ bar that nobody is told about is the worst failure.
 - A bar is closed when a tick of a later minute arrives, or when data time passes its end by a grace
   period, so the last bar before the daily break does not wait for the next session. The PC clock
   never decides this, since data can be delayed.
-- A closed bar is never invented, interpolated or sent while still forming.
+- A closed bar is never invented, interpolated or sent while still forming. A bar whose close time
+  is ahead of the last tick's data time is still forming.
+- A price with no value (NinjaTrader sends the lowest possible number) is discarded.
+- History is downloaded from the provider, not only the local cache, and cut to the requested range,
+  since NinjaTrader returns whole trading days.
 
 ## Acceptance criteria
 
@@ -50,8 +54,10 @@ History
   returns the closed bars in time order. The forming bar is never included.
 - AC8: When a reply is large, it arrives in chunks tagged with the request id, ending with a marker
   that carries the total count. A transfer without the marker, or with another count, has failed.
-- AC9: When history is returned, the reply states the requested range, the first and last bar, the
-  count and whether the data connection was up. It does not claim the range has no holes.
+- AC9: When history is returned, the reply states the requested range, the first and last bar and
+  the count. It does not claim the range has no holes. If the data connection is down before or
+  after the request, the reply is a typed error, even though NinjaTrader reports success with part
+  of the bars.
 - AC10: When a request fails, times out, or names an unknown contract, the reply is a typed error.
   A range with no bars, such as a weekend, is a successful empty reply.
 
@@ -75,7 +81,7 @@ Recovery and status
   whether it is real-time or delayed, and the time of the last tick. A client that connects later
   gets the current status.
 - AC19: When NinjaTrader is on the Simulated Data Feed or Playback, the bridge refuses to serve
-  bars.
+  bars. It tells them apart by provider type, not by the connection's name.
 
 Proof
 - AC20: When `uv run pytest` runs on Windows or Linux without NinjaTrader, the protocol, client and
@@ -87,12 +93,9 @@ Proof
   zone; the last bar before the break; reconnect after NinjaTrader disconnects; and live bars equal
   to the history fetched afterwards, listing any difference. The owner runs it.
 
-## To verify on the real platform first
-The design assumes these. The first task of the plan checks them and updates this spec if wrong.
-- When NinjaTrader closes a bar if no further tick arrives.
-- What a history request returns while disconnected or half loaded.
-- How delayed data behaves on the free license, for history and live.
-- How far back history goes for expired contracts.
+## Platform behaviour
+Measured on 2026-12-10, details in `docs/research/nt8-probe-results.md`. The daily break was not
+observed; AC21 covers it.
 
 ## Out of scope
 - Orders, positions and accounts (`nt-bridge-orders`). This feature has no code that can trade.
