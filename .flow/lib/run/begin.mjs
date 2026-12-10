@@ -19,14 +19,14 @@ function attachWorktree(root, id, worktree, config) {
 }
 
 /** Returns a one-line description. A failed worktree leaves no active run behind. */
-/** The worktree starts from the last commit, so uncommitted spec docs would be invisible to workers. */
+/** The worktree starts from the local HEAD commit, so uncommitted spec docs would be invisible to workers. */
 function uncommittedDocs(root) {
   const result = run("git", ["status", "--porcelain", "--", DOCS_DIR], { cwd: root });
   return result.ok && result.stdout.length > 0;
 }
 
 export function beginRun(root, id, kind, config) {
-  if (kind !== "bugfix" && uncommittedDocs(root)) throw new Error("docs/ has uncommitted changes; commit the spec, plan and tasks first (the feature worktree starts from the last commit)");
+  if (kind !== "bugfix" && uncommittedDocs(root)) throw new Error("docs/ has uncommitted changes; commit the spec, plan and tasks first (the feature worktree starts from the last local commit)");
   const effective = createRun(root, id, kind);
   if (effective !== "feature") return `run ${id} (bugfix) created; temp: ${runTempDir(id)}`;
   let worktree;

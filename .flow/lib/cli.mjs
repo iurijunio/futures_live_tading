@@ -11,6 +11,7 @@ import { runChecks } from "./check/check.mjs";
 import { readConfig } from "./config.mjs";
 import { formatChecks, preflight } from "./preflight/preflight.mjs";
 import { readReport, summarize } from "./report/report.mjs";
+import { branchesReport } from "./run/branches.mjs";
 import { closeRun, releaseRun } from "./run/close.mjs";
 import { readCurrentRun } from "./run/current-run.mjs";
 import { memoryStatus, remember } from "./docs/memory.mjs";
@@ -75,7 +76,8 @@ const COMMANDS = {
     return problems.length ? fail(problems.join("\n")) : "check ok";
   }],
   workers: [1, ([id]) => workersOfRun(root, id)],
-  close: [1, ([id]) => `${closeRun(root, id)}\n${writeHandoff(root, id)}`],
+  close: [1, ([id]) => `${closeRun(root, id)}\n${writeHandoff(root, id)}\n${branchesReport(root, id)}`],
+  branches: [0, ([id]) => branchesReport(root, id)],
   memory: [0, () => memoryStatus(root)],
   remember: [2, ([kind, ...words]) => `added ${remember(root, kind, words.join(" "))}`],
   release: [1, ([id]) => releaseRun(root, id)],

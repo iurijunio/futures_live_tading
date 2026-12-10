@@ -16,7 +16,7 @@ export const FLOW_CLI = `node ${FLOW_DIR}/${LIB_DIR}/cli.mjs`;
 const STATE_FILE = "state.json";
 const CURRENT_RUN_FILE = "current-run.json";
 const STANDING_FILE = "bugfix-session.json";
-export const GENERATED_IGNORES = [`${RUNS_DIR}/*/${STATE_FILE}`, CURRENT_RUN_FILE, STANDING_FILE, "handoff.md"];
+export const GENERATED_IGNORES = [`${RUNS_DIR}/*/${STATE_FILE}`, `${RUNS_DIR}/*/*-spec.md`, CURRENT_RUN_FILE, STANDING_FILE, "handoff.md"];
 
 const flowPath = (root, ...parts) => join(root, FLOW_DIR, ...parts);
 export const TEMPLATES_DIR = "templates";

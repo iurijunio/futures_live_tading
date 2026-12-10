@@ -29,6 +29,56 @@
         "skeleton-minors"
       ],
       "status": "open"
+    },
+    {
+      "id": "fed46b",
+      "kind": "suggest",
+      "text": "Add a Windows-only check script (e.g. `scripts/check-bridge-probe.ps1`) that compiles `bridge/ninjatrader/probe/BridgeProbe.cs` with the installed Roslyn `csc.exe` against `C:\\Program Files\\NinjaTrader 8\\bin` and register it in the flow checks; the README's \"compiles\" claim currently has no automated proof, and a NinjaTrader update can silently break the probe.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "50b207",
+      "kind": "suggest",
+      "text": "Base feature worktrees on the current `main` (or copy the feature docs into the worktree) so the reviewer and implementer read the same `docs/features/002-nt-bridge` files from the branch instead of the main checkout.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "93b921",
+      "kind": "suggest",
+      "text": "The repository has no C# formatter or analyzer; if `bridge/` grows, add an `.editorconfig` plus `dotnet format --verify-no-changes` (or an analyzer) run only for the C# files.",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "0d422b",
+      "kind": "suggest",
+      "text": "Add a `conftest.py` fixture that installs a loop exception handler failing the test on \"Task exception was never",
+      "count": 1,
+      "runs": [
+        "nt-bridge-client"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "794113",
+      "kind": "suggest",
+      "text": "Add the three probes as tests (`second drop during recovery`, `live-only reconnect fetches from the subscribe time`,",
+      "count": 1,
+      "runs": [
+        "nt-bridge-client"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

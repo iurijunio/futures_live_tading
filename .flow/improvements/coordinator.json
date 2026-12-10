@@ -19,6 +19,16 @@
         "project-skeleton"
       ],
       "status": "open"
+    },
+    {
+      "id": "cb9619",
+      "kind": "error",
+      "text": "reviewer (opencode) stopped at a prompt asking to connect Firecrawl/web search tools, none configured; the user had to answer it in the tab",
+      "count": 1,
+      "runs": [
+        "nt-bridge-probe"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
