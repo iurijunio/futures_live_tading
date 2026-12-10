@@ -41,3 +41,6 @@ when that spec is written.
   slept). Alarm when the market is open and no tick arrives for a configured time.
 - history-backfill: on a delayed feed, history asked while a subscription is open can repeat ticks in
   the last minutes (seen: volume 30457 instead of 13515). Only the fetch after the day closes is final.
+- live-bars: on the free delayed feed, live bars carry about 15% of the volume that history reports
+  for the same minute (1829 vs 12801), with prices off by a few ticks. Build the stored base from
+  history, never from live bars, and compare the two again on a real-time feed before trading it.
