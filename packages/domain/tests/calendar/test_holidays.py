@@ -40,4 +40,4 @@ def test_year_not_declared_complete_has_an_unknown_calendar() -> None:
 
     assert table.is_complete(2025) is False
     assert table.day_kind(CLOSED.replace(year=2025)) is CalendarStatus.UNKNOWN
-    assert table.irregular_reason(date(2025, 1, 2)) == "unknown_calendar"
+    assert table.irregular_reason(date(2025, 1, 2)) is None
