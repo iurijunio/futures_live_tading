@@ -99,6 +99,26 @@
         "bar-store-reference"
       ],
       "status": "open"
+    },
+    {
+      "id": "fdf3d8",
+      "kind": "suggest",
+      "text": "Extend `packages/contracts/tests/reference/test_no_instrument_symbols.py` to scan `scripts/` and `packages/bridge_client/src`, since the spec forbids any code path naming an instrument and `scripts/check_bridge.py:22` still defaults `--symbol` to `MNQ`. Also assert that each scan root exists (only `services` may be absent), so a moved folder cannot make the scan silently pass with zero files.",
+      "count": 1,
+      "runs": [
+        "bar-store-registry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "260554",
+      "kind": "suggest",
+      "text": "Make `MARKET_DIR` (config.py:9) overridable through `ClientConfig`/an env var instead of `parents[4]`, so the registry still loads outside an editable checkout.",
+      "count": 1,
+      "runs": [
+        "bar-store-registry"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

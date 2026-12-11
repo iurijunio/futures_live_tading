@@ -139,6 +139,16 @@
         "bar-store-reference"
       ],
       "status": "open"
+    },
+    {
+      "id": "d25ed4",
+      "kind": "suggest",
+      "text": "Add a small stdlib AST check (in scripts/check_static.py, wired into CI) for the 40-line function limit from .flow/code-standards.md: ruff enforces argument count but no installed tool checks function length.",
+      "count": 1,
+      "runs": [
+        "bar-store-registry"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
