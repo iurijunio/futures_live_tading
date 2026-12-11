@@ -7,15 +7,18 @@ Rules every agent follows in this project. Short, checkable, no wishes.
   DuckDB, PyArrow, `nats-py`, `msgspec` for bus messages. Rust only for a hot path that a benchmark
   proves slow, as a PyO3 module inside the package that owns it.
 - Bus: NATS with JetStream, native binary on Windows and Linux. Local config in `infra/nats/`.
-- Storage: 1-minute bars in Parquet (zstd, hive partitions `symbol=<S>/year=<YYYY>/`), read with DuckDB.
+- Storage: 1-minute bars in Parquet (zstd, hive partitions `symbol=<S>/year=<YYYY>/`, year of the
+  trading day), read with DuckDB through the manifest that `bar_store` publishes.
 - NinjaTrader bridge: C# NinjaScript AddOn for NinjaTrader 8, Windows only.
 - Test: `uv run pytest`. Lint and format: `uv run ruff check .` and `uv run ruff format --check .`.
-- Target OS: Windows 11 and Linux. No OS-specific code outside `bridge/`.
+- Target OS: Windows 11 and Linux. No OS-specific code outside `bridge/`; the
+  single-instance lock uses `filelock`.
 
 ## Architecture
 - `packages/domain/` - instruments, bars, sessions, orders, positions, risk rules. Pure Python: no
   NATS, no files, no network, no clock (time is passed in).
-- `packages/contracts/` - every message that crosses a process boundary: bus subjects, `msgspec`
+- `packages/contracts/` - every format that crosses a process boundary: bar file schemas and
+  manifest, the loader of `config/market/`, and every message: bus subjects, `msgspec`
   structs with a `schema_version`, encode and decode. Bridge wire protocol lives here too.
 - `packages/bridge_client/` - shared asyncio bridge client and fake bridge for tests; network code
   that imports `contracts` and `domain` but never another service.
@@ -24,19 +27,22 @@ Rules every agent follows in this project. Short, checkable, no wishes.
   another service.
 - `bridge/ninjatrader/` - the C# AddOn and its protocol docs. It talks only the protocol defined in
   `packages/contracts/`.
-- `infra/` - NATS config, service run files. `scripts/` - one-off tools. Root holds only config.
+- `infra/` - NATS config, service run files. `scripts/` - one-off tools. `config/market/` - shared reference data in
+  TOML (instruments, calendar groups, holidays), read only through `contracts`. Root holds only config.
 - Tests mirror the code: `tests/` inside each package or service, `test_<module>.py`.
 - Bars: `ts` is the bar open time in UTC (timezone-aware). Prices are int64 at price x 100, the same
   scale as `dataframe_trading`. Conversion to its session clock (New York + 6h) happens only in the
   strategy adapter.
-- Trading day: CME session 18:00 to 17:00 America/New_York, computed in `domain`.
+- Trading day: computed in `domain` from the instrument's calendar group schedule, which is data
+  (CME groups today: 18:00 to 17:00 America/New_York). No code names an instrument.
 
 ## Rules
 - Code standard: `.flow/code-standards.md`. Everything in the repo is in English.
 - Only `bar_store` writes Parquet files. Others read through DuckDB or ask it on the bus.
 - Every order goes through `risk_guard` before `execution` sends it to the bridge.
 - Bar appends are idempotent: writing the same bar twice leaves one row.
-- Config comes from one TOML file per service plus environment variables for secrets.
+- Config comes from one TOML file per service plus environment variables for secrets; shared
+  reference data lives in `config/market/`.
 - Every bus message carries `schema_version`; a change to a message bumps it.
 - Each service logs structured lines (JSON) to stdout.
 

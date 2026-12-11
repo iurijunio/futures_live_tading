@@ -21,7 +21,7 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - bar-store: days are normal or irregular (holiday_closed, early_close, or market_wide_gap: all symbols of a group silent >=15 min); backtests skip irregular days, so the calendar holds dates, not hours. Late opens and short gaps keep a day normal.
 - bar-store: bars off the calendar are stored with calendar_mismatch, not rejected. Final-day rewrites over 5% are refused unless forced. Instruments, schedules and expiry rules are data, never code. Full status model in docs/features/004-bar-store/spec.md.
 ## Lessons
-- Commit docs to `main` before `new`: feature worktrees branch from `main`, so docs committed elsewhere are invisible to workers.
+- Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.
 - uv is not on PATH; it lives at %APPDATA%/Python/Python313/Scripts/uv.exe. Workers may not commit; the coordinator commits on the feature branch at close.
 - NT8: history requested while disconnected returns NoError with partial bars; use LookupPolicy.Provider and check the connection. Details in docs/research/nt8-probe-results.md.
 - NT8 history of the still-open trading day is incomplete, and delayed live bars carry ~15% of history volume: store bars from history, refetched after the day closes.
