@@ -149,6 +149,46 @@
         "bar-store-registry"
       ],
       "status": "open"
+    },
+    {
+      "id": "f8cbaf",
+      "kind": "suggest",
+      "text": "Update the flow implementer task to point at `.pi/skills/<name>/SKILL.md` (or install the named skills under `.flow/skills/`) so the named paths exist.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "936b38",
+      "kind": "suggest",
+      "text": "Add the 40-line function check to `scripts/check_static.py` and `.flow/config.json`: ruff enforces imports, lint and formatting but not the code standard's function-size limit, which had to be checked by hand here.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "74879f",
+      "kind": "suggest",
+      "text": "Give the bridge heartbeat test a larger wait or a tolerate-one-heartbeat assertion in its own fix so a loaded CI machine does not flake it.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "df912c",
+      "kind": "suggest",
+      "text": "Add the 40-line function check to `scripts/check_static.py` and `.flow/config.json`; ruff checks style but not the code standard's function-size limit.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

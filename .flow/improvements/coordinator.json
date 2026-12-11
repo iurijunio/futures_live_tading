@@ -49,6 +49,16 @@
         "none"
       ],
       "status": "open"
+    },
+    {
+      "id": "6bce56",
+      "kind": "error",
+      "text": "bridge_client test_echoed_heartbeats_keep_the_connection_open is timing-flaky (failed 3 of 11 runs on 2026-12-10, untouched by the run); needs a bugfix run",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

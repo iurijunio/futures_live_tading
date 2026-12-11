@@ -13,8 +13,10 @@ Four runs, each reviewed and merged before the next. Every run leaves the repo b
 3. `005-store-contracts`, then `006-storage-engine`.
 4. `007-write-path`, then `008-status-queries`.
 
-Each run merges into `spec/bar-store` after the owner approves; `spec/bar-store` merges into `main`
-once, when the feature is done.
+Each run merges into `spec/bar-store`; `spec/bar-store` merges into `main` once, when the feature is
+done, after the owner approves. Standing approval (2026-12-10): when a run's close passes every
+check, the coordinator merges it, cleans its worktree and temp files and starts the next run; it
+asks only when something fails.
 
 ## Constitution changes (before run 1, owner approves)
 - `config/market/` holds shared reference data (instruments, calendar groups, holidays) in TOML,

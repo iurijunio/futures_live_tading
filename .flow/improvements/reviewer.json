@@ -119,6 +119,26 @@
         "bar-store-registry"
       ],
       "status": "open"
+    },
+    {
+      "id": "43fce5",
+      "kind": "suggest",
+      "text": "Mark the benchmark with a pytest slow marker (or loosen the bound to about 30 s and keep the printed time) and run slow tests only in a dedicated CI job, so a slower CI does not flake the normal suite.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "cc0e6d",
+      "kind": "suggest",
+      "text": "Add two tests that would have caught the blocking bugs (an early-close day with a real outlier, and a 21-day batch where the last day spikes), plus one for missing minutes not splitting a segment.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
