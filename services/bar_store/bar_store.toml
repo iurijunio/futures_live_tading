@@ -1,0 +1,6 @@
+[storage]
+data_dir = "var/bar_store"
+keep_generations = 3
+manifest_retries = 5
+manifest_retry_delay = 0.05
+lock_timeout = 2.0
