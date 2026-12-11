@@ -230,6 +230,16 @@
         "bar-store-contracts"
       ],
       "status": "open"
+    },
+    {
+      "id": "4c370c",
+      "kind": "suggest",
+      "text": "Fix the implementer task template to point skill references at `.pi/skills/<name>`.",
+      "count": 1,
+      "runs": [
+        "bar-store-engine"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

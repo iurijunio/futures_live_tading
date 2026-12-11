@@ -159,6 +159,16 @@
         "bar-store-contracts"
       ],
       "status": "open"
+    },
+    {
+      "id": "8bac74",
+      "kind": "suggest",
+      "text": "Remove empty `symbol=<S>/year=<YYYY>` directories once their last parquet is deleted (`repro_tmp_leak.py`: `year=2030` directory survives), so a directory scan does not show phantom years.",
+      "count": 1,
+      "runs": [
+        "bar-store-engine"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
