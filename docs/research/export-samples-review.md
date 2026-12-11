@@ -1,7 +1,7 @@
 # Review of the LondonStrategyEdge export (folder B)
 
 Scope: inventory, column and time conventions, and data quality of the LondonStrategyEdge
-parquet export (`C:\Users\mrRobot\Documents\LSE-exportacao`). Read-only; no file in that folder was modified.
+parquet export (`<export-folder>`). Read-only; no file in that folder was modified.
 Checks were run with helper scripts kept outside the folder (temp dir, Python 3.13 `-I`, pyarrow 26).
 
 ## 1. Inventory
