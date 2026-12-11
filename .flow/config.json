@@ -3,9 +3,9 @@
     "maxFileLines": 500
   },
   "checks": [
-    "uv run pytest",
-    "uv run ruff check .",
-    "uv run ruff format --check ."
+    "%APPDATA%\\Python\\Python313\\Scripts\\uv.exe run pytest",
+    "%APPDATA%\\Python\\Python313\\Scripts\\uv.exe run ruff check .",
+    "%APPDATA%\\Python\\Python313\\Scripts\\uv.exe run ruff format --check ."
   ],
   "version": 2,
   "roles": {
