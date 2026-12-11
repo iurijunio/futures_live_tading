@@ -189,6 +189,16 @@
         "bar-store-write"
       ],
       "status": "open"
+    },
+    {
+      "id": "a49af9",
+      "kind": "suggest",
+      "text": "Add `services/bar_store/tests/benchmark/test_read_benchmark.py` that writes one contract-year in daily batches (the existing benchmark helpers), times one `bar_store.status` request for the year and asserts both a wall-clock limit and an encoded size limit; the format is fixed, so the assertion would have forced the DuckDB/filtered read and the range cap. Wire it under `checks` only if it stays under the 120 s per-command budget, otherwise keep it `-m slow`.",
+      "count": 1,
+      "runs": [
+        "bar-store-queries"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
