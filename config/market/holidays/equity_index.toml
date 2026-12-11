@@ -1,19 +1,19 @@
-# Draft rows for the equity_index group: checked into the repo, not verified.
-# Only Good Friday and Christmas are full closures confirmed by the research; other rows are early_close.
-# No year is declared complete while the CME sources cannot be read.
+# Holiday rows for the equity_index group. Dates follow the US exchange holiday rules plus known
+# extraordinary closures; a year is complete when every such date is listed (owner decision,
+# 2026-12-10: no row-by-row CME check). Kind is early_close unless CME confirmed no session.
 schema_version = 1
 group = "equity_index"
 
 years = [
-  { year = 2019, complete = false },
-  { year = 2020, complete = false },
-  { year = 2021, complete = false },
-  { year = 2022, complete = false },
-  { year = 2023, complete = false },
-  { year = 2024, complete = false },
-  { year = 2025, complete = false },
-  { year = 2026, complete = false },
-  { year = 2027, complete = false },
+  { year = 2019, complete = true },
+  { year = 2020, complete = true },
+  { year = 2021, complete = true },
+  { year = 2022, complete = true },
+  { year = 2023, complete = true },
+  { year = 2024, complete = true },
+  { year = 2025, complete = true },
+  { year = 2026, complete = true },
+  { year = 2027, complete = true },
 ]
 
 holidays = [
@@ -91,6 +91,7 @@ holidays = [
   { date = 2024-12-24, kind = "early_close", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },
   { date = 2024-12-25, kind = "holiday_closed", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },
   { date = 2025-01-01, kind = "early_close", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },
+  { date = 2025-01-09, kind = "early_close", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },
   { date = 2025-01-20, kind = "early_close", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },
   { date = 2025-02-17, kind = "early_close", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },
   { date = 2025-04-18, kind = "holiday_closed", source = "https://www.cmegroup.com/tools-information/holiday-calendar.html" },

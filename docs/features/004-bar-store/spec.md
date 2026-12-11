@@ -44,8 +44,10 @@ for those days is to mark them so backtests can leave them out, not to model the
 - Per calendar group, a table checked into the repo lists the dates that are not normal trading days,
   each with its kind and source URL: `holiday_closed` (no session) or `early_close`. It holds no
   hours. A late open is treated as a normal day.
-- Each year in the table is declared complete or not. A day in a year not declared complete has an
-  unknown calendar, so a forgotten row cannot turn a holiday into a hole.
+- Each year in the table is declared complete or not. A year is complete when it lists every date
+  of the US exchange holiday rules plus the known extraordinary closures; rows are not checked one by
+  one against CME (owner decision). An unknown extraordinary closure still shows as
+  `market_wide_gap`. A day in a year not declared complete has an unknown calendar.
 - No calendar library at runtime; a script in `scripts/` may draft rows.
 
 ## Normal and irregular days
