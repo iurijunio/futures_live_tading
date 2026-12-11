@@ -19,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--manual-reconnect", action="store_true", help="run only the reconnect item")
     parser.add_argument("--manual-daily-break", action="store_true", help="run only the last-bar item")
     parser.add_argument("--day", type=date.fromisoformat, help="session day YYYY-MM-DD")
-    parser.add_argument("--symbol", default="MNQ", help="futures root symbol")
+    parser.add_argument("--symbol", required=True, help="futures root symbol")
     parser.add_argument("--expiry", help="contract expiry YYYY-MM; derived from --day when absent")
     parser.add_argument("--roll-start", type=date.fromisoformat, help="first day of a pre-roll price window")
     parser.add_argument("--live-seconds", type=float, default=60.0, help="how long to wait for a live bar")

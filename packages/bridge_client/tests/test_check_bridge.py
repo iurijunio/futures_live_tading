@@ -1,11 +1,14 @@
 import asyncio
+import sys
 from datetime import timedelta
 
+import pytest
 from bridge_client import BridgeClient, FakeBridge, FakeConfig
 from sample_data import EXPIRY, MINUTE_NS, START_NS, SYMBOL, client_config, make_bar
 
 from scripts.bridge_check import data
 from scripts.bridge_check.runner import ITEMS, Reporter, fake_config
+from scripts.check_bridge import parse_args
 from scripts.check_static import findings
 
 SESSION_OPEN_HOUR = 18
@@ -54,6 +57,19 @@ def test_fake_check_data_has_chunkable_history_and_live_bars() -> None:
 
 def test_repository_has_no_static_path_or_calendar_literals() -> None:
     assert findings() == ()
+
+
+def test_symbol_argument_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["check_bridge.py", "--fake"])
+
+    with pytest.raises(SystemExit):
+        parse_args()
+
+
+def test_symbol_argument_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["check_bridge.py", "--fake", "--symbol", SYMBOL])
+
+    assert parse_args().symbol == SYMBOL
 
 
 def test_client_exposes_history_chunk_count() -> None:

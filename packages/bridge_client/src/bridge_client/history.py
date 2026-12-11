@@ -1,8 +1,9 @@
 import asyncio
 from dataclasses import dataclass, field
 
-from contracts.bars import BarMessage
+from contracts.bars import BarMessage, validate_bar
 from contracts.bridge import BridgeErrorCode, HistoryChunk, HistoryEnd
+from domain.registry import Registry
 
 from bridge_client.errors import (
     BridgeClientError,
@@ -23,7 +24,8 @@ class _Pending:
 class HistoryTracker:
     """Collects chunked history replies and completes one request per id."""
 
-    def __init__(self) -> None:
+    def __init__(self, registry: Registry) -> None:
+        self.registry = registry
         self._pending: dict[int, _Pending] = {}
         self.last_chunk_count = 0
 
@@ -45,6 +47,8 @@ class HistoryTracker:
         pending = self._pending.get(chunk.request_id)
         if pending is None:
             return HistoryIncompleteError(chunk.request_id, "chunk for an unknown request")
+        for bar in chunk.bars:
+            validate_bar(bar, self.registry)
         pending.bars.extend(chunk.bars)
         pending.chunks += 1
         return None

@@ -2,8 +2,8 @@ import re
 from typing import Literal
 
 import msgspec
-from domain.instruments import UnknownInstrumentError, get_instrument
 from domain.prices import check_scaled_price
+from domain.registry import Registry, UnknownSymbolError
 
 from contracts.errors import InvalidBarError, UnknownSchemaVersionError
 
@@ -36,7 +36,7 @@ class BarMessage(msgspec.Struct, frozen=True):
     source: BarSource
 
 
-def validate_bar(bar: BarMessage) -> None:
+def validate_bar(bar: BarMessage, registry: Registry) -> None:
     if bar.schema_version != SCHEMA_VERSION:
         raise UnknownSchemaVersionError(bar.schema_version)
     if EXPIRY_PATTERN.fullmatch(bar.expiry) is None:
@@ -44,8 +44,8 @@ def validate_bar(bar: BarMessage) -> None:
     if bar.volume < 0:
         raise InvalidBarError(f"negative volume: {bar.volume}")
     try:
-        instrument = get_instrument(bar.symbol)
-    except UnknownInstrumentError as exc:
+        instrument = registry.get(bar.symbol)
+    except UnknownSymbolError as exc:
         raise InvalidBarError(str(exc)) from exc
     for name in PRICE_FIELDS:
         price = getattr(bar, name)
@@ -59,15 +59,15 @@ def validate_bar(bar: BarMessage) -> None:
         raise InvalidBarError("incoherent OHLC")
 
 
-def encode_bar(bar: BarMessage) -> bytes:
-    validate_bar(bar)
+def encode_bar(bar: BarMessage, registry: Registry) -> bytes:
+    validate_bar(bar, registry)
     return msgspec.json.encode(bar)
 
 
-def decode_bar(payload: bytes) -> BarMessage:
+def decode_bar(payload: bytes, registry: Registry) -> BarMessage:
     header = msgspec.json.decode(payload, type=SchemaHeader)
     if header.schema_version != SCHEMA_VERSION:
         raise UnknownSchemaVersionError(header.schema_version)
     bar = msgspec.json.decode(payload, type=BarMessage)
-    validate_bar(bar)
+    validate_bar(bar, registry)
     return bar

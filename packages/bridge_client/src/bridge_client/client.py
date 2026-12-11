@@ -47,8 +47,8 @@ class BridgeClient:
         self._reconnect_task: asyncio.Task[None] | None = None
         self._recovery_tasks: set[asyncio.Task[None]] = set()
         self._welcome: asyncio.Future[None] | None = None
-        self._history = HistoryTracker()
-        self._live = LiveFeed(self.events)
+        self._history = HistoryTracker(self.config.registry)
+        self._live = LiveFeed(self.events, self.config.registry)
         self._next_request_id = 1
         self.last_history_chunk_count = 0
         self._retry_delay = config.reconnect_base_delay
@@ -273,6 +273,7 @@ class BridgeClient:
             self.config.clock,
             self.config.recovery_retries,
             self.config.recovery_retry_delay,
+            self.config.registry,
         )
         outcome = await recovery.run(start)
         self._live.end_recovery(subscription, outcome.bars, outcome.gap, outcome.detail)
