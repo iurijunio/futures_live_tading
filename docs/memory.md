@@ -20,6 +20,7 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - SIM on the free delayed feed validates services, orders and risk only; strategy performance needs a real-time feed and the live-vs-history check rerun. Stored bars carry a flags column (zero_volume, outlier, corrected).
 - bar-store: days are normal or irregular (holiday_closed, early_close, or market_wide_gap: all symbols of a group silent >=15 min); backtests skip irregular days, so the calendar holds dates, not hours. Late opens and short gaps keep a day normal.
 - bar-store: bars off the calendar are stored with calendar_mismatch, not rejected. Final-day rewrites over 5% are refused unless forced. Instruments, schedules and expiry rules are data, never code. Full status model in docs/features/004-bar-store/spec.md.
+- Project checks: uv run pytest, uv run ruff check ., uv run ruff format --check . (set in .flow/config.json).
 ## Lessons
 - Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.
 - uv is not on PATH; it lives at %APPDATA%/Python/Python313/Scripts/uv.exe. Workers may not commit; the coordinator commits on the feature branch at close.

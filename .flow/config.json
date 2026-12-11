@@ -2,7 +2,11 @@
   "limits": {
     "maxFileLines": 500
   },
-  "checks": [],
+  "checks": [
+    "uv run pytest",
+    "uv run ruff check .",
+    "uv run ruff format --check ."
+  ],
   "version": 2,
   "roles": {
     "coordinator": {
