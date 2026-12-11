@@ -149,6 +149,16 @@
         "bar-store-status"
       ],
       "status": "open"
+    },
+    {
+      "id": "e41771",
+      "kind": "suggest",
+      "text": "Add a `write_parquet(table, path, compression=\"zstd\")` helper in `bar_files` plus a test that reads the Parquet metadata and asserts zstd, so the compression rule has one owner before the storage engine lands.",
+      "count": 1,
+      "runs": [
+        "bar-store-contracts"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
