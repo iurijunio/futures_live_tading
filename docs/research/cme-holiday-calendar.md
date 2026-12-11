@@ -45,3 +45,23 @@ Disagreements: Good Friday full closure vs. settlement-only (pipback vs crosstra
 2. Use `exchange_calendars` or `pandas_market_calendars` only in a dev script under `scripts/` to draft the table. Treat its output as a draft: CME_Equity hours are disputed and no metals calendar exists.
 3. Verify each non-default row against a CME PDF before merging. Mark unverified years explicitly so the gap detector reports "unknown session" instead of false gaps.
 4. Model Globex overnight (Sunday-Friday 18:00 ET start, 17:00-18:00 ET break) in the pure domain code, not in the table; only holiday exceptions go in the table.
+
+## Contract hours and expiry (verified 2026-12-10)
+Caveat: every cmegroup.com fetch and the web.archive.org fetch timed out or failed during this check. Facts below come from search-result excerpts of CME pages (page not fetched), marked "search excerpt". Re-check against the live pages before the spec relies on them.
+
+1. MGC trading hours (COMEX, Globex)
+- 24/7 move did not name MGC. The 2026 expansion covers 1-Ounce Gold (1OZ), effective Fri 2026-07-24: SER 9766 (2026-06-17) https://www.cmegroup.com/content/dam/cmegroup/notices/ser/2026/06/ser-9766.pdf ; Globex notice 2026-07-13 https://www.cmegroup.com/notices/electronic-trading/2026/07/20260713.html ; clearing notice 26-220 https://www.cmegroup.com/notices/clearing/2026/06/26-220.html (search excerpts). The 100-oz silver expansion (2026-09-11) also names no MGC. Status: no source found showing MGC changed - unverified (search excerpt only, not confirmed against MGC spec page).
+- Standard MGC schedule: Sun-Fri 18:00-17:00 ET (17:00-16:00 CT), 60-minute daily break starting 17:00 ET (16:00 CT). Source: CME fact sheet and options spec SER 9247 https://cmegroup.com/notices/ser/2023/09/SER-9247.pdf (search excerpts) - verified (search excerpt, page not fetched). Note the options spec phrases the window as Sunday 17:00 CT open with a 16:00-17:00 CT maintenance period, which is the same instant.
+- Trade-date definition for MGC: unverified. A CME notice summary says weekend trades from Friday evening through Sunday evening take the next business day's trade date; not tied to MGC.
+
+2. MGC last trading day
+- Listed months: Feb, Apr, Jun, Aug, Oct, Dec, nearest 24 months - verified (search excerpt) https://www.cmegroup.com/markets/metals/precious/e-micro-gold.contractSpecs.html
+- Termination rule: "Trading terminates on the third last business day of the contract month" (delivery month) - verified (search excerpt) same URL; rulebook chapter 120 https://www.cmegroup.com/rulebook/NYMEX/1a/120.pdf not reachable.
+- Examples: MGCZ26 last trade 2026-12-29; MGCG27 last trade 2027-02-24 - verified (search excerpt, CME calendar) https://www.cmegroup.com/markets/metals/precious/e-micro-gold/calendar
+- Close time (ET or CT): unverified. Conflict: NinjaTrader describes trading ending on the third last business day of the prior month https://ninjatrader.com/futures/futures-contracts/metals/gold/ - CME text governs; treat NinjaTrader as wrong for MGC.
+
+3. MNQ and MES last trading day and time
+- Last trading day: third Friday of the contract delivery month - verified (search excerpt) for MNQ (CME contract spec https://www.cmegroup.com/markets/equities/nasdaq/micro-e-mini-nasdaq-100.contractSpecs.html) and MES (TradeStation https://www.tradestation.com/learn/market-basics/futures/micro-e-mini-futures/micro-e-mini-futures-contract-specifications/ ; CME MES spec not read).
+- Time: 09:30 ET = 08:30 CT, the same instant. CME MNQ spec excerpt: 9:30 a.m. ET (search excerpt). Older Micro E-mini fact card https://www.cmegroup.com/trading/equity-index/files/cme-micro-e-mini-futures-fact-card.pdf and TradeStation: 8:30 a.m. CT (search excerpt). Physical MNQ options spec: 8:30 a.m. CT (search excerpt). The 9:15 a.m. figure is not supported by any source found - rejected.
+- MES time: the 8:30 a.m. CT figure comes from TradeStation only; the CME MES spec was not read - unverified for MES; assume the same as MNQ until checked.
+- Contract months: MNQ March, June, September, December - verified (search excerpts: CME and NinjaTrader). MES: March quarterly cycle - verified (search excerpt, CME source not read).

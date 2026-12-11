@@ -18,8 +18,8 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - Before writing a later feature's spec, read docs/research/deferred-scenarios.md and dataframe-trading-lessons.md and carry over its items.
 - nt-bridge is data only; orders are nt-bridge-orders (before sim-execution). Bars carry symbol + expiry, raw unadjusted prices.
 - SIM on the free delayed feed validates services, orders and risk only; strategy performance needs a real-time feed and the live-vs-history check rerun. Stored bars carry a flags column (zero_volume, outlier, corrected).
-- bar-store: no manual events table; halts and outages show as market_wide_gap, detected when the same hole appears in every contract of a group. Rewrites of a final day changing more than 5% of its bars are refused and logged; a command forces them.
-- bar-store status model per minute and per day from docs/research/bar-store-data-quality.md, accepted by the owner, with halted+exchange_outage merged into market_wide_gap. Session hours per product group are data, never code.
+- bar-store: days are normal or irregular (holiday_closed, early_close, or market_wide_gap: all symbols of a group silent >=15 min); backtests skip irregular days, so the calendar holds dates, not hours. Late opens and short gaps keep a day normal.
+- bar-store: bars off the calendar are stored with calendar_mismatch, not rejected. Final-day rewrites over 5% are refused unless forced. Instruments, schedules and expiry rules are data, never code. Full status model in docs/features/004-bar-store/spec.md.
 ## Lessons
 - Commit docs to `main` before `new`: feature worktrees branch from `main`, so docs committed elsewhere are invisible to workers.
 - uv is not on PATH; it lives at %APPDATA%/Python/Python313/Scripts/uv.exe. Workers may not commit; the coordinator commits on the feature branch at close.
