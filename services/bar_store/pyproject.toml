@@ -1,0 +1,16 @@
+[project]
+name = "bar_store"
+version = "0.1.0"
+description = "Single-writer storage service for one-minute futures bars."
+requires-python = ">=3.13"
+dependencies = [
+    "contracts==0.1.0",
+    "domain==0.1.0",
+    "duckdb==2.0.1",
+    "filelock==4.5.0",
+    "pyarrow==21.0.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

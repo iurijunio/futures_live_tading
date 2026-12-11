@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+SERVICE_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG_FILE = SERVICE_DIR / "bar_store.toml"
+DEFAULT_LOCK_TIMEOUT = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class StorageConfig:
+    data_dir: Path
+    keep_generations: int = 3
+    manifest_retries: int = 5
+    manifest_retry_delay: float = 0.05
+    lock_timeout: float = DEFAULT_LOCK_TIMEOUT
+
+
+@dataclass(frozen=True, slots=True)
+class BarStoreConfig:
+    storage: StorageConfig
+
+
+def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BarStoreConfig:
+    with path.open("rb") as stream:
+        raw = tomllib.load(stream)
+    storage = raw["storage"]
+    data_dir = Path(storage["data_dir"])
+    if not data_dir.is_absolute():
+        data_dir = path.parent / data_dir
+    config = StorageConfig(
+        data_dir=data_dir,
+        keep_generations=storage.get("keep_generations", 3),
+        manifest_retries=storage.get("manifest_retries", 5),
+        manifest_retry_delay=storage.get("manifest_retry_delay", 0.05),
+        lock_timeout=storage.get("lock_timeout", DEFAULT_LOCK_TIMEOUT),
+    )
+    _validate(path, config)
+    return BarStoreConfig(storage=config)
+
+
+def _validate(path: Path, config: StorageConfig) -> None:
+    if config.keep_generations < 1:
+        raise ValueError(f"{path}: storage.keep_generations must be at least 1")
+    if config.manifest_retries < 1:
+        raise ValueError(f"{path}: storage.manifest_retries must be at least 1")
+    if config.manifest_retry_delay < 0:
+        raise ValueError(f"{path}: storage.manifest_retry_delay cannot be negative")
+    if config.lock_timeout < 0:
+        raise ValueError(f"{path}: storage.lock_timeout cannot be negative")
