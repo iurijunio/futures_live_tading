@@ -64,31 +64,8 @@ def test_report_covers_data_day_statuses_and_kinds(
     report = _report(pair_service, date(2026, 3, 31), date(2026, 4, 20))
     days = {item.trade_date: item for item in report.days}
     statuses = {item.status for item in report.days}
+    _assert_statuses(days)
 
-    assert [
-        days[str(day)].status
-        for day in (
-            date(2026, 3, 31),
-            date(2026, 4, 2),
-            date(2026, 4, 3),
-            date(2026, 4, 6),
-            date(2026, 4, 7),
-            date(2026, 4, 8),
-            date(2026, 4, 9),
-            date(2026, 4, 13),
-            date(2026, 4, 20),
-        )
-    ] == [
-        DayStatus.NOT_LISTED,
-        DayStatus.NO_DATA,
-        DayStatus.CLOSED,
-        DayStatus.NO_DATA,
-        DayStatus.PARTIAL,
-        DayStatus.COMPLETE,
-        DayStatus.FINAL,
-        DayStatus.FINAL_NO_DATA,
-        DayStatus.EXPIRED,
-    ]
     assert {item.kind for item in report.days} == {DayKind.NORMAL, DayKind.IRREGULAR}
     assert days["2026-04-03"].reason == "holiday_closed"
     assert days["2026-04-03"].calendar_row is not None
@@ -241,6 +218,33 @@ def test_final_gap_fill_records_its_time_and_reopens_the_day(
     assert after.days[0].status is DayStatus.COMPLETE
     assert len(filled) == 1
     assert filled[0]["filled_at"] == to_ns(LATER_NOW)
+
+
+def _assert_statuses(days: dict[str, Any]) -> None:
+    assert [
+        days[str(day)].status
+        for day in (
+            date(2026, 3, 31),
+            date(2026, 4, 2),
+            date(2026, 4, 3),
+            date(2026, 4, 6),
+            date(2026, 4, 7),
+            date(2026, 4, 8),
+            date(2026, 4, 9),
+            date(2026, 4, 13),
+            date(2026, 4, 20),
+        )
+    ] == [
+        DayStatus.NOT_LISTED,
+        DayStatus.NO_DATA,
+        DayStatus.CLOSED,
+        DayStatus.NO_DATA,
+        DayStatus.PARTIAL,
+        DayStatus.COMPLETE,
+        DayStatus.FINAL,
+        DayStatus.FINAL_NO_DATA,
+        DayStatus.EXPIRED,
+    ]
 
 
 def _contract_days(schedule: Any, first: date, last: date) -> tuple[date, ...]:

@@ -95,9 +95,13 @@ def test_echoed_heartbeats_keep_the_connection_open() -> None:
         )
         try:
             await client.connect()
-            await asyncio.sleep(0.04)
-            assert client.reconnect_delays == []
+
+            def heartbeats_received() -> bool:
+                return sum(isinstance(item, Heartbeat) for item in bridge.received) >= MIN_HEARTBEATS
+
+            await wait_until(heartbeats_received, timeout=1)
             client_heartbeats = [item for item in bridge.received if isinstance(item, Heartbeat)]
+            assert client.reconnect_delays == []
             assert len(client_heartbeats) >= MIN_HEARTBEATS
             assert all(item.protocol_version == PROTOCOL_VERSION for item in client_heartbeats)
         finally:
@@ -214,10 +218,13 @@ def test_close_leaves_no_client_tasks() -> None:
 
         await client.close()
         await bridge.stop()
-        await asyncio.sleep(0.02)
-        live = [
-            task for task in asyncio.all_tasks() if task is not asyncio.current_task() and not task.done()
-        ]
+        current = asyncio.current_task()
+
+        def no_other_tasks() -> bool:
+            return all(task is current or task.done() for task in asyncio.all_tasks())
+
+        await wait_until(no_other_tasks)
+        live = [task for task in asyncio.all_tasks() if task is not current and not task.done()]
         assert live == []
 
     asyncio.run(scenario())

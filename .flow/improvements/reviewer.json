@@ -199,6 +199,16 @@
         "bar-store-queries"
       ],
       "status": "open"
+    },
+    {
+      "id": "9ce749",
+      "kind": "suggest",
+      "text": "Add `uv run pytest -m slow` and `uv run python scripts/check_static.py` to `checks` in `.flow/config.json`: the flow's `check` today misses the two gates CI runs (the benchmarks) and reports a size violation only indirectly through the pytest run.",
+      "count": 1,
+      "runs": [
+        "test-gates"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

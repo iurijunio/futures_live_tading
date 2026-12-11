@@ -118,31 +118,28 @@ def make_bar(
     )
 
 
-def build(
-    day: date,
-    symbol: str,
-    expiry: str,
-    roll_start: date | None = None,
-) -> CheckData:
+def daily_bars(day: date, symbol: str, expiry: str) -> list[BarMessage]:
     start = utc_midnight(day)
-    bars = [
+    return [
         make_bar(start + timedelta(minutes=minute), symbol, expiry)
         for minute in range(1440)
         if (start + timedelta(minutes=minute)).astimezone(NEW_YORK).hour != BREAK_HOUR
     ]
-    other = opposite_day(day)
-    other_expiry = front_expiry(other)
-    reopen = session_start(other)
-    other_moments = [local_moment(other, 16, 59), *(reopen + index * MINUTE for index in range(3))]
-    bars.extend(make_bar(moment, symbol, other_expiry) for moment in other_moments)
 
-    session_open = session_start(day)
-    bars.extend(make_bar(session_open + index * MINUTE, symbol, expiry) for index in range(3))
+
+def live_bars(day: date, symbol: str, expiry: str) -> tuple[BarEvent, ...]:
     evening = local_moment(day, 18, 0)
-    live = tuple(
+    return tuple(
         BarEvent(make_bar(evening + index * MINUTE, symbol, expiry, "live"), 0) for index in range(3)
     )
 
+
+def roll_bars(
+    bars: list[BarMessage],
+    symbol: str,
+    expiry: str,
+    roll_start: date | None,
+) -> tuple[tuple[BarMessage, ...], datetime | None, datetime | None]:
     expected_roll: tuple[BarMessage, ...] = ()
     roll_from = datetime.combine(roll_start, time.min, tzinfo=UTC) if roll_start else None
     roll_to = roll_from + timedelta(hours=2) if roll_from else None
@@ -152,6 +149,26 @@ def build(
             make_bar(roll_from + index * MINUTE, symbol, expiry, base=ROLL_BASE) for index in range(120)
         )
         bars.extend(expected_roll)
+    return expected_roll, roll_from, roll_to
+
+
+def build(
+    day: date,
+    symbol: str,
+    expiry: str,
+    roll_start: date | None = None,
+) -> CheckData:
+    bars = daily_bars(day, symbol, expiry)
+    other = opposite_day(day)
+    other_expiry = front_expiry(other)
+    reopen = session_start(other)
+    other_moments = [local_moment(other, 16, 59), *(reopen + index * MINUTE for index in range(3))]
+    bars.extend(make_bar(moment, symbol, other_expiry) for moment in other_moments)
+
+    session_open = session_start(day)
+    bars.extend(make_bar(session_open + index * MINUTE, symbol, expiry) for index in range(3))
+    live = live_bars(day, symbol, expiry)
+    expected_roll, roll_from, roll_to = roll_bars(bars, symbol, expiry, roll_start)
 
     return CheckData(
         symbol=symbol,

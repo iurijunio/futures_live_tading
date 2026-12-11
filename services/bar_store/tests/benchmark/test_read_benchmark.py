@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, timedelta
 from time import perf_counter
 
 import pyarrow as pa
+import pytest
 from bar_store.status_report.reader import MAX_REPLY_BYTES
 from contracts.bar_files import BARS_SCHEMA, TableName
 from contracts.bar_store import ContractKey, LastTs, StatusReport
@@ -26,6 +27,7 @@ TOTAL_LIMIT = 30.0
 MINIMUM_DAYS = 200
 
 
+@pytest.mark.slow
 def test_one_contract_year_reads_are_bounded(service: ServiceBundle) -> None:
     began_total = perf_counter()
     reference = service.writer.reference

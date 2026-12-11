@@ -9,7 +9,7 @@ from sample_data import EXPIRY, MINUTE_NS, START_NS, SYMBOL, client_config, make
 from scripts.bridge_check import data
 from scripts.bridge_check.runner import ITEMS, Reporter, fake_config
 from scripts.check_bridge import parse_args
-from scripts.check_static import findings
+from scripts.check_static import findings, oversized_functions
 
 SESSION_OPEN_HOUR = 18
 LAST_BREAK_HOUR = 16
@@ -57,6 +57,10 @@ def test_fake_check_data_has_chunkable_history_and_live_bars() -> None:
 
 def test_repository_has_no_static_path_or_calendar_literals() -> None:
     assert findings() == ()
+
+
+def test_repository_has_no_oversized_functions() -> None:
+    assert oversized_functions() == ()
 
 
 def test_symbol_argument_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
