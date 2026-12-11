@@ -240,6 +240,36 @@
         "bar-store-engine"
       ],
       "status": "open"
+    },
+    {
+      "id": "617ae9",
+      "kind": "suggest",
+      "text": "Add the 40-line function check to scripts/check_static.py and CI: ruff enforces style and argument counts, but not the code standard's function-size limit.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "f3d185",
+      "kind": "suggest",
+      "text": "Fix the implementer task template to point at .pi/skills/<name>/SKILL.md; the named .flow/skills/<name>.md paths do not exist.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8d1e96",
+      "kind": "suggest",
+      "text": "Add the harness `node .flow/lib/cli.mjs check` to the reviewer shell allowlist together with `%APPDATA%\\\\Python\\\\Python313\\\\Scripts\\\\uv.exe run *`; the last review could not run the project gates or write its report to the coordinator's run folder.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

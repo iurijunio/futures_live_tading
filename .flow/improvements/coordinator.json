@@ -59,6 +59,26 @@
         "bar-store-rules"
       ],
       "status": "open"
+    },
+    {
+      "id": "00ec7d",
+      "kind": "error",
+      "text": "Orca starts OpenCode workers as 'opencode --standalone --prompt' without --agent/--model: every reviewer session ran as agent 'build' on the TUI's last-used model (free tier until 2026-12-11), so the reviewer role file and its edit restrictions never applied. Flow passes --agent/--model to worker-start but Orca drops them for opencode.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "abb9de",
+      "kind": "error",
+      "text": "Generated .opencode/agents/reviewer.md denies 'uv run *' and writes outside the worktree's .flow/runs/, so the reviewer (now actually running as the reviewer agent) cannot run the project checks nor write the report where the flow reads it (needlefish/.flow/runs/<run>/); coordinator copied the report by hand on 2026-12-11.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

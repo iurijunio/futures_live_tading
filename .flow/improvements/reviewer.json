@@ -169,6 +169,26 @@
         "bar-store-engine"
       ],
       "status": "open"
+    },
+    {
+      "id": "edf643",
+      "kind": "suggest",
+      "text": "Add a pytest scan (like AC17's symbol scan) that fails when `config/market/` or a holidays file path appears outside `packages/contracts`, so the duplicated layout cannot return.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d10bce",
+      "kind": "suggest",
+      "text": "Fix the reviewer profile: `.flow/config.json` lists `uv run pytest`, `uv run ruff check .` and `uv run ruff format --check .` as the project checks, but `.opencode/agents/reviewer.md` denies every shell command except `git` and `node`, and denies writes outside this worktree's `.flow/runs/`, so a review can neither run the gate nor write the report where the flow reads it. Allow `<uv.exe> run *` and the run folder on the coordinator's checkout for the reviewer role.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
