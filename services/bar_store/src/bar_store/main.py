@@ -12,6 +12,7 @@ from bar_store.batch_write import BatchWriter
 from bar_store.bus import BusHandlers, NatsBus
 from bar_store.config import DEFAULT_CONFIG_FILE, BarStoreConfig, load_config
 from bar_store.logging import log_event
+from bar_store.status_report import StatusReader
 from bar_store.storage import BarStore, StorageError
 
 MARKET_DIR = Path(__file__).resolve().parents[4] / "config" / "market"
@@ -47,7 +48,8 @@ def _serve(config: BarStoreConfig, reference: ReferenceData, bus_factory: BusFac
         store.start()
         writer = BatchWriter(store, reference)
         writer.start()
-        bus = bus_factory(BusHandlers(writer), config.bus.nats_url)
+        reader = StatusReader(store, reference)
+        bus = bus_factory(BusHandlers(writer, reader), config.bus.nats_url)
         asyncio.run(bus.serve())
     except (StorageError, NatsError, RuntimeError, ValueError) as exc:
         log_event("service_failed", error=str(exc))
