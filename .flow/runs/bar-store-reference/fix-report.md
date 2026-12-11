@@ -1,0 +1,159 @@
+VERDICT: pass
+EVIDENCE: `%APPDATA%/Python/Python313/Scripts/uv.exe run pytest -q && %APPDATA%/Python/Python313/Scripts/uv.exe run ruff check . && %APPDATA%/Python/Python313/Scripts/uv.exe run ruff format --check . && node .flow/lib/cli.mjs check` -> `129 passed in 3.61s`; `All checks passed!`; `147 files already formatted`; `check ok` (warning: no project checks configured).
+BLOCKING:
+- none
+MINOR:
+- fixed: config/market/holidays/*.toml - changed rows: 144; every changed, moved or added row is listed below.
+- fixed: config/market/holidays/equity_index.toml 2019-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2019-05-27 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2019-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2019-09-02 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2019-11-28 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2020-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2020-05-25 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2020-07-03 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2020-09-07 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2020-11-26 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2021-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2021-05-31 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2021-07-05 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2021-09-06 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2021-11-25 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2021-12-31 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2022-05-30 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2022-06-20 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2022-07-02 -> 2022-07-01 early_close -> early_close
+- fixed: config/market/holidays/equity_index.toml 2022-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2022-09-05 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2022-11-24 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2023-01-02 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2023-05-29 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2023-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2023-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2023-09-04 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2023-11-23 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2024-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2024-05-27 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2024-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2024-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2024-09-02 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2024-11-28 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2025-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2025-05-26 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2025-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2025-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2025-09-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2025-11-27 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2026-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2026-05-25 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2026-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2026-07-03 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2026-09-07 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2026-11-26 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2027-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2027-05-31 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2027-06-18 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2027-07-05 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2027-09-06 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2027-11-25 holiday_closed -> early_close
+- fixed: config/market/holidays/equity_index.toml 2020-07-02 added early_close
+- fixed: config/market/holidays/equity_index.toml 2026-07-02 added early_close
+- fixed: config/market/holidays/metals.toml 2019-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-01-21 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-02-18 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-04-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-05-27 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-09-02 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-11-28 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2019-12-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-01-20 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-02-17 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-04-10 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-05-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-07-03 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-09-07 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-11-26 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-12-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-01-18 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-02-15 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-04-02 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-05-31 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-07-05 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-09-06 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-11-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-12-24 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2021-12-31 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-01-17 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-02-21 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-04-15 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-05-30 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-06-20 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-07-02 -> 2022-07-01 early_close -> early_close
+- fixed: config/market/holidays/metals.toml 2022-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-09-05 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-11-24 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2022-12-26 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-01-02 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-01-16 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-02-20 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-04-07 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-05-29 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-09-04 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-11-23 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2023-12-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-01-15 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-02-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-03-29 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-05-27 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-09-02 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-11-28 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2024-12-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-01-20 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-02-17 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-04-18 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-05-26 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-07-04 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-09-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-11-27 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2025-12-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-01-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-02-16 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-04-03 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-05-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-06-19 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-07-03 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-09-07 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-11-26 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2026-12-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-01-01 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-01-18 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-02-15 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-03-26 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-05-31 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-06-18 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-07-05 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-09-06 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-11-25 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2027-12-24 holiday_closed -> early_close
+- fixed: config/market/holidays/metals.toml 2020-07-02 added early_close
+- fixed: config/market/holidays/metals.toml 2026-07-02 added early_close
+- fixed: config/market/holidays/equity_index.toml and config/market/holidays/metals.toml - 2022-07-02 moved to 2022-07-01; 2020-07-02 and 2026-07-02 added as early_close rows.
+- fixed: packages/contracts/tests/reference/test_real_holidays.py - new pytest over the real config/market files checks weekdays, unique dates per group and source-backed incomplete years.
+- fixed: packages/contracts/src/contracts/reference/loader.py:96 - expiry_rule is now checked against domain.expiry.RULES and a typo fails with the file and row.
+- fixed: packages/domain/src/domain/calendar/schedule.py:46 - docstring now states that expected_minutes covers normal sessions and callers combine it with HolidayTable.day_kind.
+- not fixed: packages/domain/src/domain/instruments.py:22-24 and scripts/bridge_check.py:22 - pre-existing symbol names belong to task 002 and are outside this fix.
+- not fixed: config/market/holidays/*.toml complete flags - all years intentionally stay false; the task forbids declaring a year complete.
+SUGGEST:
+- Set `checks` in `.flow/config.json` to the three uv commands plus `node .flow/lib/cli.mjs check`; the harness still warns that nothing builds or tests the project automatically.
+- Add `scripts/verify_holidays.py` that rechecks each CME URL and names the rows a year needs before `complete` can become true; choosing the authoritative CME source needs an owner decision.

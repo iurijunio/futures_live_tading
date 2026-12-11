@@ -23,6 +23,9 @@ from contracts.bridge import (
     Welcome,
     encode_frame,
 )
+from domain.registry import Registry
+
+from bridge_client.config import default_registry
 
 READ_SIZE = 65536
 MAX_CHUNK_BARS = 1000
@@ -54,17 +57,19 @@ class FakeConfig:
     late_tick: LateTick | None = None
     live_bars: tuple[Bar, ...] = ()
     subscription_error: BridgeErrorCode | None = None
+    registry: Registry = field(default_factory=default_registry)
 
 
 class FakeConnection:
     """A client connection the test can use to inject bridge messages."""
 
-    def __init__(self, writer: asyncio.StreamWriter) -> None:
+    def __init__(self, writer: asyncio.StreamWriter, registry: Registry) -> None:
         self.writer = writer
+        self.registry = registry
         self.closed = asyncio.Event()
 
     async def send(self, message: BridgeMessage) -> None:
-        self.writer.write(encode_frame(message))
+        self.writer.write(encode_frame(message, self.registry))
         await self.writer.drain()
 
     async def close(self) -> None:
@@ -78,6 +83,7 @@ class FakeBridge:
 
     def __init__(self, config: FakeConfig | None = None) -> None:
         self.config = config or FakeConfig()
+        self.registry = self.config.registry
         self.port = 0
         self.connections: list[FakeConnection] = []
         self.received: list[BridgeMessage] = []
@@ -106,9 +112,9 @@ class FakeBridge:
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
     ) -> None:
-        connection = FakeConnection(writer)
+        connection = FakeConnection(writer, self.registry)
         self.connections.append(connection)
-        decoder = FrameDecoder()
+        decoder = FrameDecoder(self.registry)
         try:
             while not connection.closed.is_set():
                 chunk = await reader.read(READ_SIZE)

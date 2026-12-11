@@ -1,0 +1,57 @@
+# Shared instrument reference data. Prices are int64 at price x100.
+schema_version = 1
+
+[[instruments]]
+symbol = "MNQ"
+tick_size = "0.25"
+point_value = "2"
+calendar_group = "equity_index"
+listed_months = [3, 6, 9, 12]
+expiry_rule = "third_friday"
+expiry_time = "09:30"
+expiry_time_checked = true
+
+[instruments.checks]
+outlier_multiple = 10
+outlier_window = 60
+volume_spike_multiple = 10
+volume_spike_days = 20
+stale_minutes = 5
+final_day_change_limit = "0.05"
+
+[[instruments]]
+symbol = "MES"
+tick_size = "0.25"
+point_value = "5"
+calendar_group = "equity_index"
+listed_months = [3, 6, 9, 12]
+expiry_rule = "third_friday"
+expiry_time = "09:30"
+expiry_time_checked = false
+
+[instruments.checks]
+outlier_multiple = 10
+outlier_window = 60
+volume_spike_multiple = 10
+volume_spike_days = 20
+stale_minutes = 5
+final_day_change_limit = "0.05"
+
+[[instruments]]
+symbol = "MGC"
+tick_size = "0.10"
+point_value = "10"
+calendar_group = "metals"
+listed_months = [2, 4, 6, 8, 10, 12]
+expiry_rule = "third_last_business_day"
+expiry_time = "17:00"
+expiry_time_checked = false
+
+[instruments.checks]
+outlier_multiple = 10
+outlier_window = 60
+volume_spike_multiple = 10
+volume_spike_days = 20
+stale_minutes = 5
+final_day_change_limit = "0.05"
+

@@ -30,10 +30,10 @@ class Connection:
         self.config = config
         self.closed = asyncio.Event()
         self.last_heartbeat = monotonic()
-        self._decoder = FrameDecoder()
+        self._decoder = FrameDecoder(config.registry)
 
     async def send(self, message: BridgeMessage) -> None:
-        self.writer.write(encode_frame(message))
+        self.writer.write(encode_frame(message, self.config.registry))
         await self.writer.drain()
 
     async def messages(self) -> AsyncIterator[BridgeMessage]:

@@ -79,6 +79,126 @@
         "nt-bridge-client"
       ],
       "status": "open"
+    },
+    {
+      "id": "b18536",
+      "kind": "suggest",
+      "text": "Add a pytest that every holiday row falls on a weekday and that the metals table carries no equity-only holiday, plus `scripts/verify_holidays.py` that checks each row against a CME source and prints which rows must pass before a year's `complete` can become true; both catch the two data defects above mechanically instead of by review.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "ddba14",
+      "kind": "suggest",
+      "text": "Add the project checks to `.flow/config.json` (`uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`); the harness currently prints \"no project checks, nothing here builds or tests the project\".",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "fdf3d8",
+      "kind": "suggest",
+      "text": "Extend `packages/contracts/tests/reference/test_no_instrument_symbols.py` to scan `scripts/` and `packages/bridge_client/src`, since the spec forbids any code path naming an instrument and `scripts/check_bridge.py:22` still defaults `--symbol` to `MNQ`. Also assert that each scan root exists (only `services` may be absent), so a moved folder cannot make the scan silently pass with zero files.",
+      "count": 1,
+      "runs": [
+        "bar-store-registry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "260554",
+      "kind": "suggest",
+      "text": "Make `MARKET_DIR` (config.py:9) overridable through `ClientConfig`/an env var instead of `parents[4]`, so the registry still loads outside an editable checkout.",
+      "count": 1,
+      "runs": [
+        "bar-store-registry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "43fce5",
+      "kind": "suggest",
+      "text": "Mark the benchmark with a pytest slow marker (or loosen the bound to about 30 s and keep the printed time) and run slow tests only in a dedicated CI job, so a slower CI does not flake the normal suite.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "cc0e6d",
+      "kind": "suggest",
+      "text": "Add two tests that would have caught the blocking bugs (an early-close day with a real outlier, and a 21-day batch where the last day spikes), plus one for missing minutes not splitting a segment.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "1f775f",
+      "kind": "suggest",
+      "text": "Add a rule to `.flow/code-standards.md`: every module that mirrors a spec status table asserts in a test that its enum equals the table set and resolves one conflict for each adjacent pair of the table. It costs a few lines and would have caught the three-day-priority gap above without a reviewer.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "e41771",
+      "kind": "suggest",
+      "text": "Add a `write_parquet(table, path, compression=\"zstd\")` helper in `bar_files` plus a test that reads the Parquet metadata and asserts zstd, so the compression rule has one owner before the storage engine lands.",
+      "count": 1,
+      "runs": [
+        "bar-store-contracts"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8bac74",
+      "kind": "suggest",
+      "text": "Remove empty `symbol=<S>/year=<YYYY>` directories once their last parquet is deleted (`repro_tmp_leak.py`: `year=2030` directory survives), so a directory scan does not show phantom years.",
+      "count": 1,
+      "runs": [
+        "bar-store-engine"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "edf643",
+      "kind": "suggest",
+      "text": "Add a pytest scan (like AC17's symbol scan) that fails when `config/market/` or a holidays file path appears outside `packages/contracts`, so the duplicated layout cannot return.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d10bce",
+      "kind": "suggest",
+      "text": "Fix the reviewer profile: `.flow/config.json` lists `uv run pytest`, `uv run ruff check .` and `uv run ruff format --check .` as the project checks, but `.opencode/agents/reviewer.md` denies every shell command except `git` and `node`, and denies writes outside this worktree's `.flow/runs/`, so a review can neither run the gate nor write the report where the flow reads it. Allow `<uv.exe> run *` and the run folder on the coordinator's checkout for the reviewer role.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a49af9",
+      "kind": "suggest",
+      "text": "Add `services/bar_store/tests/benchmark/test_read_benchmark.py` that writes one contract-year in daily batches (the existing benchmark helpers), times one `bar_store.status` request for the year and asserts both a wall-clock limit and an encoded size limit; the format is fixed, so the assertion would have forced the DuckDB/filtered read and the range cap. Wire it under `checks` only if it stays under the 120 s per-command budget, otherwise keep it `-m slow`.",
+      "count": 1,
+      "runs": [
+        "bar-store-queries"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

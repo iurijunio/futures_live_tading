@@ -1,0 +1,25 @@
+# Weekly schedules are local times in the named zone; break times are excluded.
+schema_version = 1
+
+[[calendar_groups]]
+name = "equity_index"
+timezone = "America/New_York"
+open_weekdays = [6, 0, 1, 2, 3]
+close_weekdays = [0, 1, 2, 3, 4]
+open_time = "18:00"
+close_time = "17:00"
+break_start = "17:00"
+break_end = "18:00"
+market_wide_gap_minutes = 15
+
+[[calendar_groups]]
+name = "metals"
+timezone = "America/New_York"
+open_weekdays = [6, 0, 1, 2, 3]
+close_weekdays = [0, 1, 2, 3, 4]
+open_time = "18:00"
+close_time = "17:00"
+break_start = "17:00"
+break_end = "18:00"
+market_wide_gap_minutes = 15
+

@@ -1,6 +1,7 @@
 from typing import get_args
 
 import msgspec
+from domain.registry import Registry
 
 from contracts.bars import BarMessage, validate_bar
 from contracts.bridge.errors import (
@@ -114,25 +115,25 @@ class MessageHeader(msgspec.Struct, frozen=True):
 MESSAGE_TYPES = frozenset(member.__struct_config__.tag for member in get_args(BridgeMessage))
 
 
-def validate_message_bars(message: BridgeMessage) -> None:
+def validate_message_bars(message: BridgeMessage, registry: Registry) -> None:
     if isinstance(message, HistoryChunk):
         for bar in message.bars:
-            validate_bar(bar)
+            validate_bar(bar, registry)
     elif isinstance(message, Bar):
-        validate_bar(message.bar)
+        validate_bar(message.bar, registry)
 
 
-def encode_message(message: BridgeMessage) -> bytes:
-    validate_message_bars(message)
+def encode_message(message: BridgeMessage, registry: Registry) -> bytes:
+    validate_message_bars(message, registry)
     return msgspec.json.encode(message)
 
 
-def decode_message(payload: bytes) -> BridgeMessage:
+def decode_message(payload: bytes, registry: Registry) -> BridgeMessage:
     header = msgspec.json.decode(payload, type=MessageHeader)
     if header.protocol_version != PROTOCOL_VERSION:
         raise UnknownProtocolVersionError(header.protocol_version)
     if header.type not in MESSAGE_TYPES:
         raise UnknownMessageTypeError(header.type)
     message = msgspec.json.decode(payload, type=BridgeMessage)
-    validate_message_bars(message)
+    validate_message_bars(message, registry)
     return message

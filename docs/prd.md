@@ -10,6 +10,9 @@ real account without a rewrite. Strategies are researched and validated in the s
 ## Users
 - One trader-developer (the owner). Needs strategies validated elsewhere to run unattended on live
   data, with risk limits, on Windows today and on Linux later.
+- The owner trades several accounts at once (SIM, real, prop firms such as FTMO Futures), each with
+  portfolios and sub-portfolios of strategies. No feature may assume a single account, and no code
+  may name an instrument: accounts and instruments are configuration.
 
 ## Scope
 In: backend microservices, a NinjaTrader 8 bridge, 1-minute bar history, automatic strategy

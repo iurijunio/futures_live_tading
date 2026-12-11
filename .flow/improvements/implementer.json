@@ -99,6 +99,177 @@
         "nt-bridge-addon"
       ],
       "status": "open"
+    },
+    {
+      "id": "79115b",
+      "kind": "suggest",
+      "text": "Set `checks` in `.flow/config.json` to the three uv commands plus `node .flow/lib/cli.mjs check`; the harness currently only warns that nothing builds or tests the project automatically.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "ab3039",
+      "kind": "suggest",
+      "text": "Add a dev-only script that drafts holiday rows and rechecks each CME URL, so a year can be declared complete only after its sources are readable.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d545a5",
+      "kind": "suggest",
+      "text": "Set `checks` in `.flow/config.json` to the three uv commands plus `node .flow/lib/cli.mjs check`; the harness still warns that nothing builds or tests the project automatically.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "41ddc5",
+      "kind": "suggest",
+      "text": "Add `scripts/verify_holidays.py` that rechecks each CME URL and names the rows a year needs before `complete` can become true; choosing the authoritative CME source needs an owner decision.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d25ed4",
+      "kind": "suggest",
+      "text": "Add a small stdlib AST check (in scripts/check_static.py, wired into CI) for the 40-line function limit from .flow/code-standards.md: ruff enforces argument count but no installed tool checks function length.",
+      "count": 1,
+      "runs": [
+        "bar-store-registry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "f8cbaf",
+      "kind": "suggest",
+      "text": "Update the flow implementer task to point at `.pi/skills/<name>/SKILL.md` (or install the named skills under `.flow/skills/`) so the named paths exist.",
+      "count": 2,
+      "runs": [
+        "bar-store-rules",
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "936b38",
+      "kind": "suggest",
+      "text": "Add the 40-line function check to `scripts/check_static.py` and `.flow/config.json`: ruff enforces imports, lint and formatting but not the code standard's function-size limit, which had to be checked by hand here.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "74879f",
+      "kind": "suggest",
+      "text": "Give the bridge heartbeat test a larger wait or a tolerate-one-heartbeat assertion in its own fix so a loaded CI machine does not flake it.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "df912c",
+      "kind": "suggest",
+      "text": "Add the 40-line function check to `scripts/check_static.py` and `.flow/config.json`; ruff checks style but not the code standard's function-size limit.",
+      "count": 1,
+      "runs": [
+        "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "f1dbb6",
+      "kind": "suggest",
+      "text": "Add a small AST check for the 40-line function limit to `scripts/check_static.py` and CI: ruff enforces imports, lint, file length and formatting, but not function size, which had to be checked by hand here.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "1d49d0",
+      "kind": "suggest",
+      "text": "Set `addopts = \"--import-mode=importlib\"` in `[tool.pytest.ini_options]` so mirrored test folders can reuse filenames such as `test_benchmark.py`.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "728b41",
+      "kind": "suggest",
+      "text": "Add a small AST check for the 40-line function limit to `scripts/check_static.py` and CI: ruff enforces imports, lint and formatting but not function size, which had to be checked by hand again after splitting the priority fixtures.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "0e98a9",
+      "kind": "suggest",
+      "text": "Update the implementer task template: it points to `.flow/skills/<name>.md`, but the named skills are installed under `.pi/skills/<name>`.",
+      "count": 1,
+      "runs": [
+        "bar-store-contracts"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "4c370c",
+      "kind": "suggest",
+      "text": "Fix the implementer task template to point skill references at `.pi/skills/<name>`.",
+      "count": 1,
+      "runs": [
+        "bar-store-engine"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "617ae9",
+      "kind": "suggest",
+      "text": "Add the 40-line function check to scripts/check_static.py and CI: ruff enforces style and argument counts, but not the code standard's function-size limit.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "f3d185",
+      "kind": "suggest",
+      "text": "Fix the implementer task template to point at .pi/skills/<name>/SKILL.md; the named .flow/skills/<name>.md paths do not exist.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8d1e96",
+      "kind": "suggest",
+      "text": "Add the harness `node .flow/lib/cli.mjs check` to the reviewer shell allowlist together with `%APPDATA%\\\\Python\\\\Python313\\\\Scripts\\\\uv.exe run *`; the last review could not run the project gates or write its report to the coordinator's run folder.",
+      "count": 1,
+      "runs": [
+        "bar-store-write"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
