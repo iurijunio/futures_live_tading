@@ -13,6 +13,9 @@ Four runs, each reviewed and merged before the next. Every run leaves the repo b
 3. `005-store-contracts`, then `006-storage-engine`.
 4. `007-write-path`, then `008-status-queries`.
 
+Each run merges into `spec/bar-store` after the owner approves; `spec/bar-store` merges into `main`
+once, when the feature is done.
+
 ## Constitution changes (before run 1, owner approves)
 - `config/market/` holds shared reference data (instruments, calendar groups, holidays) in TOML,
   read only through `contracts.reference`. Service config stays one TOML per service.
