@@ -117,6 +117,26 @@ def test_regular_weekday_and_next_session_open(schedule: WeeklySchedule) -> None
     assert expected_minutes(date(2026, 1, 3), schedule) == ()
 
 
+@pytest.mark.parametrize(
+    ("local_time", "expected"),
+    [
+        ((2025, 1, 6, 16, 59), date(2025, 1, 6)),
+        ((2025, 1, 6, 18, 0), date(2025, 1, 7)),
+        ((2025, 3, 9, 18, 0), date(2025, 3, 10)),
+        ((2025, 7, 14, 18, 0), date(2025, 7, 15)),
+        ((2025, 11, 2, 18, 0), date(2025, 11, 3)),
+        ((2025, 1, 6, 17, 30), None),
+        ((2025, 1, 4, 19, 0), None),
+    ],
+)
+def test_sessions_from_the_fixed_hours_move_to_the_schedule(
+    local_time: tuple[int, int, int, int, int],
+    expected: date | None,
+    schedule: WeeklySchedule,
+) -> None:
+    assert trading_day(utc_at(*local_time), schedule) == expected
+
+
 def test_expected_minutes_subtracts_an_in_session_break(schedule: WeeklySchedule) -> None:
     with_break = replace(schedule, break_start=time(12, 0), break_end=time(13, 0))
 

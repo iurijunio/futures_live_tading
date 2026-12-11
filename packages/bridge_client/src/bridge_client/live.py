@@ -1,8 +1,9 @@
 import asyncio
 from dataclasses import dataclass, field
 
-from contracts.bars import BarMessage
+from contracts.bars import BarMessage, validate_bar
 from contracts.bridge import Bar, FeedStatus, LateTick
+from domain.registry import Registry
 
 from bridge_client.events import (
     BarEvent,
@@ -47,11 +48,13 @@ class SubscriptionBook:
 class LiveFeed:
     """Orders and deduplicates bars delivered to the caller."""
 
-    def __init__(self, events: asyncio.Queue[BridgeEvent]) -> None:
+    def __init__(self, events: asyncio.Queue[BridgeEvent], registry: Registry) -> None:
         self.events = events
+        self.registry = registry
         self.subscriptions = SubscriptionBook()
 
     def on_bar(self, message: Bar) -> None:
+        validate_bar(message.bar, self.registry)
         subscription = self.subscriptions.get(message.bar.symbol, message.bar.expiry)
         if subscription is None:
             return

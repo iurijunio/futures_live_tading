@@ -2,7 +2,8 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from contracts.bars import BarMessage
+from contracts.bars import BarMessage, validate_bar
+from domain.registry import Registry
 
 from bridge_client.errors import BridgeClientError
 
@@ -32,11 +33,13 @@ class Recovery:
         clock: Clock,
         retries: int,
         retry_delay: float,
+        registry: Registry,
     ) -> None:
         self.fetch = fetch
         self.clock = clock
         self.retries = retries
         self.retry_delay = retry_delay
+        self.registry = registry
 
     async def run(self, start: int) -> RecoveryOutcome:
         end = self.clock()
@@ -47,6 +50,8 @@ class Recovery:
             except (BridgeClientError, OSError) as exc:
                 outcome = RecoveryOutcome((), (start, end), str(exc))
             else:
+                for bar in bars:
+                    validate_bar(bar, self.registry)
                 gap = leading_gap(bars, start)
                 detail = "history starts after the requested range" if gap else None
                 outcome = RecoveryOutcome(bars, gap, detail)
