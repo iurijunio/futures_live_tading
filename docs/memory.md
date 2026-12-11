@@ -19,7 +19,7 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - SIM on the free delayed feed validates services, orders and risk only; strategy performance needs a real-time feed and the live-vs-history check rerun.
 - The owner never researches strategies on irregular days (holidays, early closes, market-wide halts); bar-store marks them so backtests skip them.
 
-- Pending bugfix after bar-store: bridge_client test_echoed_heartbeats_keep_the_connection_open is timing-flaky (3 of 11 runs failed); fix it in its own run.
+- Pending bugfix run after bar-store (owner approved): fix the timing-flaky bridge_client test_echoed_heartbeats_keep_the_connection_open (3 of 11 runs failed), and add a 40-line function check to scripts/check_static.py run by pytest.
 ## Lessons
 - Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.
 - Workers may not commit; the coordinator commits on the feature branch at close.
