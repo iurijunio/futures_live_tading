@@ -13,6 +13,7 @@ from domain.bar_quality import (
     QualityContext,
     flag_batch,
     segment_key,
+    stale_run_continues,
 )
 from domain.calendar import HolidayKind, HolidayRow, HolidayTable
 from domain.registry import CheckThresholds
@@ -205,6 +206,16 @@ def test_stale_run_started_in_context_continues_into_the_batch(
     result = flag_batch((current,), make_context(prior), CHECKS)[0]
 
     assert FLAG_STALE in result.flags
+
+
+def test_stale_run_continuity_is_exported(make_bar: Callable[..., object]) -> None:
+    start = utc_ns(2026, 1, 5, 15)
+    earlier = make_bar(start, volume=250)
+    later = make_bar(start + STEP, volume=250)
+    different = make_bar(start + STEP, volume=251)
+
+    assert stale_run_continues(earlier, later)
+    assert not stale_run_continues(earlier, different)
 
 
 def test_calendar_mismatch_names_the_calendar_row(

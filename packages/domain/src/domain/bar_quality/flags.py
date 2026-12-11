@@ -179,12 +179,19 @@ def _initial_stale_run(context: QualityContext) -> tuple[tuple[int, ...] | None,
     run = 1
     for index in range(len(bars) - 2, -1, -1):
         earlier = bars[index]
-        if earlier.volume <= 0 or earlier.ts + NS_PER_MINUTE != bars[index + 1].ts:
-            break
-        if _values(earlier) != values:
+        if not stale_run_continues(earlier, bars[index + 1]):
             break
         run += 1
     return values, last.ts, run
+
+
+def stale_run_continues(bar: QualityBar, later: QualityBar) -> bool:
+    return (
+        bar.volume > 0
+        and later.volume > 0
+        and bar.ts + NS_PER_MINUTE == later.ts
+        and _values(bar) == _values(later)
+    )
 
 
 def _volume_history(

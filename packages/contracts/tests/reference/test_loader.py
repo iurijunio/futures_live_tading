@@ -3,8 +3,13 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from contracts.reference import ReferenceDataError, load_reference
+from contracts.reference import ReferenceDataError, holiday_file, load_reference
 from domain.calendar import CalendarStatus
+
+
+def test_holiday_file_comes_from_the_reference_format() -> None:
+    assert holiday_file("equity_index") == "config/market/holidays/equity_index.toml"
+
 
 EXPECTED_OUTLIER_WINDOW = 60
 EXPECTED_GAP_MINUTES = 15

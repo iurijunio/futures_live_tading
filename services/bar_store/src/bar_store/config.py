@@ -7,6 +7,7 @@ from pathlib import Path
 SERVICE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_FILE = SERVICE_DIR / "bar_store.toml"
 DEFAULT_LOCK_TIMEOUT = 2.0
+DEFAULT_NATS_URL = "nats://localhost:4222"
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,8 +20,14 @@ class StorageConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BusConfig:
+    nats_url: str = DEFAULT_NATS_URL
+
+
+@dataclass(frozen=True, slots=True)
 class BarStoreConfig:
     storage: StorageConfig
+    bus: BusConfig
 
 
 def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BarStoreConfig:
@@ -38,7 +45,11 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BarStoreConfig:
         lock_timeout=storage.get("lock_timeout", DEFAULT_LOCK_TIMEOUT),
     )
     _validate(path, config)
-    return BarStoreConfig(storage=config)
+    bus = raw.get("bus", {})
+    url = bus.get("nats_url", DEFAULT_NATS_URL)
+    if not isinstance(url, str) or not url.startswith("nats://"):
+        raise ValueError(f"{path}: bus.nats_url must start with nats://")
+    return BarStoreConfig(storage=config, bus=BusConfig(nats_url=url))
 
 
 def _validate(path: Path, config: StorageConfig) -> None:
