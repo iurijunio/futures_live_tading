@@ -18,6 +18,8 @@ AC16 and AC18 of `docs/features/004-bar-store/spec.md`.
 ## Limits
 - Rules live in `domain`; do not reimplement any check or flag here.
 - Flags are fixed at write time; a bar's own correction recomputes its flags.
+- Any inserted or corrected bar on a day with a final mark sets the mark's `changed_at`, so the day
+  reopens (`domain.bar_status` reads it); this includes a bar that fills only part of a known gap.
 
 ## Done when
 - `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` pass.

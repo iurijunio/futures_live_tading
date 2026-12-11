@@ -154,9 +154,10 @@
       "id": "f8cbaf",
       "kind": "suggest",
       "text": "Update the flow implementer task to point at `.pi/skills/<name>/SKILL.md` (or install the named skills under `.flow/skills/`) so the named paths exist.",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "bar-store-rules"
+        "bar-store-rules",
+        "bar-store-status"
       ],
       "status": "open"
     },
@@ -187,6 +188,36 @@
       "count": 1,
       "runs": [
         "bar-store-rules"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "f1dbb6",
+      "kind": "suggest",
+      "text": "Add a small AST check for the 40-line function limit to `scripts/check_static.py` and CI: ruff enforces imports, lint, file length and formatting, but not function size, which had to be checked by hand here.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "1d49d0",
+      "kind": "suggest",
+      "text": "Set `addopts = \"--import-mode=importlib\"` in `[tool.pytest.ini_options]` so mirrored test folders can reuse filenames such as `test_benchmark.py`.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "728b41",
+      "kind": "suggest",
+      "text": "Add a small AST check for the 40-line function limit to `scripts/check_static.py` and CI: ruff enforces imports, lint and formatting but not function size, which had to be checked by hand again after splitting the priority fixtures.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
       ],
       "status": "open"
     }

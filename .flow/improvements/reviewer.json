@@ -139,6 +139,16 @@
         "bar-store-rules"
       ],
       "status": "open"
+    },
+    {
+      "id": "1f775f",
+      "kind": "suggest",
+      "text": "Add a rule to `.flow/code-standards.md`: every module that mirrors a spec status table asserts in a test that its enum equals the table set and resolves one conflict for each adjacent pair of the table. It costs a few lines and would have caught the three-day-priority gap above without a reviewer.",
+      "count": 1,
+      "runs": [
+        "bar-store-status"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
