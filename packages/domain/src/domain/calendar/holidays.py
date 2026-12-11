@@ -43,4 +43,6 @@ class HolidayTable:
 
     def irregular_reason(self, day: date) -> str | None:
         kind = self.day_kind(day)
-        return None if kind is CalendarStatus.NORMAL else kind.value
+        if kind in (CalendarStatus.HOLIDAY_CLOSED, CalendarStatus.EARLY_CLOSE):
+            return kind.value
+        return None
