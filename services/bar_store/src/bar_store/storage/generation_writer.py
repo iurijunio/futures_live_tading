@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
@@ -10,6 +11,13 @@ from contracts.bar_files import TABLE_NAMES, TABLE_SCHEMAS, TableName, write_par
 
 from bar_store.storage.errors import StorageError
 
+GROUP_PATTERN = re.compile(r"symbol=([^/]+)/year=(\d{4})")
+
+
+def bar_group(path: str) -> tuple[str, str] | None:
+    match = GROUP_PATTERN.search(path)
+    return match.groups() if match else None
+
 
 def write_generation(
     data_dir: Path, generation: int, tables: Mapping[TableName, pa.Table]
@@ -18,7 +26,9 @@ def write_generation(
     _check_tables(tables)
     result: dict[TableName, tuple[str, ...]] = {}
     for table in TABLE_NAMES:
-        values = tables[table]
+        values = tables.get(table)
+        if values is None:
+            continue
         if table is TableName.BARS:
             result[table] = _write_bars(data_dir, generation, values)
         else:
@@ -27,10 +37,9 @@ def write_generation(
 
 
 def _check_tables(tables: Mapping[TableName, pa.Table]) -> None:
-    missing = [table.value for table in TABLE_NAMES if table not in tables]
     extra = [str(table) for table in tables if table not in TABLE_NAMES]
-    if missing or extra:
-        raise StorageError(f"generation tables mismatch: missing={missing}, extra={extra}")
+    if extra:
+        raise StorageError(f"generation tables mismatch: extra={extra}")
     for table, values in tables.items():
         if not values.schema.equals(TABLE_SCHEMAS[table], check_metadata=False):
             raise StorageError(f"{table.value} table does not match its file schema")
@@ -59,6 +68,23 @@ def _symbol_component(symbol: str) -> str:
     if component in ("", ".", ".."):
         raise StorageError(f"invalid symbol for a file path: {symbol!r}")
     return component
+
+
+def write_replacement(
+    data_dir: Path,
+    generation: int,
+    old_path: str,
+    values: pa.Table,
+    index: int,
+) -> str:
+    """Write one corrected file under a new generation-specific name."""
+    group = bar_group(old_path)
+    if group is None:
+        raise StorageError(f"invalid bar file path: {old_path}")
+    symbol, year = group
+    relative = f"symbol={symbol}/year={year}/bars-{generation:012d}-{index:06d}.parquet"
+    _write_file(data_dir, relative, values)
+    return relative
 
 
 def _write_table(data_dir: Path, generation: int, table: TableName, values: pa.Table) -> str:
