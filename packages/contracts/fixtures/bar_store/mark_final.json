@@ -1,0 +1,1 @@
+{"type":"mark_final","schema_version":1,"contract":{"symbol":"MNQ","expiry":"2027-03"},"trade_date":"2025-01-01","fetch_record":{"caller":"history-backfill","requested_start":1735689600000000000,"requested_end":1735776000000000000,"connection":"provider","connected_before":true,"connected_after":true,"complete":true,"fetched_at":1735783200000000000}}
