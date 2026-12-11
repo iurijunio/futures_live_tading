@@ -83,6 +83,9 @@ Owner: `packages/contracts`. Every message has `schema_version` (1).
 - `LastTs` request: contract. Reply: `ts` or null.
 - `StatusReport` request: contract, first and last trade date, `as_of`. Reply per day: status, kind,
   reason, calendar row when one applies, and minute ranges per minute status.
+  A reply stays under 1 MB: the service answers days in date order and stops before the encoded
+  reply would pass the cap; a caller whose last answered day is before its `last` asks again from the
+  next day (coordinator decision 2026-12-11, no format change).
 - Error reply: code and detail. Codes: `live_bar`, `missing_fetch_record`, `wrong_contract`,
   `batch_too_large`, `invalid_bar`, `outside_contract_life`, `final_day_guard`,
   `final_before_close`, `unknown_contract`, `storage_failure`.
