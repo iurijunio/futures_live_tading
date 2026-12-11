@@ -79,6 +79,26 @@
         "nt-bridge-client"
       ],
       "status": "open"
+    },
+    {
+      "id": "b18536",
+      "kind": "suggest",
+      "text": "Add a pytest that every holiday row falls on a weekday and that the metals table carries no equity-only holiday, plus `scripts/verify_holidays.py` that checks each row against a CME source and prints which rows must pass before a year's `complete` can become true; both catch the two data defects above mechanically instead of by review.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "ddba14",
+      "kind": "suggest",
+      "text": "Add the project checks to `.flow/config.json` (`uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`); the harness currently prints \"no project checks, nothing here builds or tests the project\".",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

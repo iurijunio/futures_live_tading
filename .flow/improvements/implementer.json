@@ -99,6 +99,46 @@
         "nt-bridge-addon"
       ],
       "status": "open"
+    },
+    {
+      "id": "79115b",
+      "kind": "suggest",
+      "text": "Set `checks` in `.flow/config.json` to the three uv commands plus `node .flow/lib/cli.mjs check`; the harness currently only warns that nothing builds or tests the project automatically.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "ab3039",
+      "kind": "suggest",
+      "text": "Add a dev-only script that drafts holiday rows and rechecks each CME URL, so a year can be declared complete only after its sources are readable.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d545a5",
+      "kind": "suggest",
+      "text": "Set `checks` in `.flow/config.json` to the three uv commands plus `node .flow/lib/cli.mjs check`; the harness still warns that nothing builds or tests the project automatically.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "41ddc5",
+      "kind": "suggest",
+      "text": "Add `scripts/verify_holidays.py` that rechecks each CME URL and names the rows a year needs before `complete` can become true; choosing the authoritative CME source needs an owner decision.",
+      "count": 1,
+      "runs": [
+        "bar-store-reference"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
