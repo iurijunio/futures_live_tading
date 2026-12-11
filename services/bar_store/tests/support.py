@@ -16,8 +16,10 @@ from contracts.bar_files import TABLE_SCHEMAS, TableName, current_files
 from contracts.bar_store import (
     ContractKey,
     FetchRecord,
+    LastTsResult,
     MarkFinal,
     MarkFinalResult,
+    StatusReportResult,
     StoreError,
     WriteBars,
     WriteResult,
@@ -25,7 +27,12 @@ from contracts.bar_store import (
 )
 from contracts.bars import BarMessage
 from contracts.reference import load_reference
-from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_WRITE
+from contracts.subjects import (
+    BAR_STORE_LAST_TS,
+    BAR_STORE_MARK_FINAL,
+    BAR_STORE_STATUS,
+    BAR_STORE_WRITE,
+)
 from domain.bar_status import FetchCoverage, MinuteStatus
 from domain.calendar import MinuteRange, WeeklySchedule, expected_minutes
 
@@ -62,6 +69,10 @@ class FakeBus:
             return self.handlers.write(payload)
         if subject == BAR_STORE_MARK_FINAL:
             return self.handlers.mark_final(payload)
+        if subject == BAR_STORE_LAST_TS:
+            return self.handlers.last_ts(payload)
+        if subject == BAR_STORE_STATUS:
+            return self.handlers.status(payload)
         raise AssertionError(f"unexpected subject {subject}")
 
 
@@ -221,6 +232,18 @@ def error_from(payload: bytes) -> StoreError:
 def mark_result_from(payload: bytes) -> MarkFinalResult:
     result = decode(payload)
     assert isinstance(result, MarkFinalResult)
+    return result
+
+
+def last_ts_result_from(payload: bytes) -> LastTsResult:
+    result = decode(payload)
+    assert isinstance(result, LastTsResult)
+    return result
+
+
+def report_from(payload: bytes) -> StatusReportResult:
+    result = decode(payload)
+    assert isinstance(result, StatusReportResult)
     return result
 
 

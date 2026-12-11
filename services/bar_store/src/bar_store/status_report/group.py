@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from contracts.reference import ReferenceData
+from domain.bar_status import (
+    ContractCoverage,
+    DayFacts,
+    MinuteStatus,
+    MinuteStatusInput,
+    contract_life_status,
+    market_wide_gap,
+    minute_status_ranges,
+    session_window,
+)
+from domain.calendar import MinuteRange, expected_minutes
+from domain.expiry import ExpiryCalendar, generate_contracts
+
+from bar_store.batch_write.models import ContractContext
+from bar_store.status_report import facts as day_facts
+from bar_store.status_report.reading import QueryData
+
+OUTSIDE_YEARS = 1
+
+
+@dataclass(frozen=True, slots=True)
+class GroupCheck:
+    """All group candidates for the requested days, backed by one request's data."""
+
+    data: QueryData
+    contexts: Mapping[date, tuple[ContractContext, ...]]
+    minimum_minutes: int
+
+    def reason(self, day: date, as_of: datetime) -> str | None:
+        entries = _coverage(self.contexts.get(day, ()), self.data, day, as_of)
+        if market_wide_gap(entries, self.minimum_minutes):
+            return "market_wide_gap"
+        return None
+
+
+def contexts(
+    reference: ReferenceData,
+    ctx: ContractContext,
+    days: Sequence[date],
+) -> dict[date, tuple[ContractContext, ...]]:
+    return {day: _contexts(reference, ctx, day) for day in days}
+
+
+def check(
+    data: QueryData,
+    ctx: ContractContext,
+    candidates: Mapping[date, tuple[ContractContext, ...]],
+) -> GroupCheck:
+    return GroupCheck(data, candidates, ctx.schedule.market_wide_gap_minutes)
+
+
+def contract_pairs(contexts: Mapping[date, tuple[ContractContext, ...]]) -> Iterable[tuple[str, str]]:
+    for group in contexts.values():
+        for item in group:
+            yield item.contract.symbol, item.contract.expiry
+
+
+def _coverage(
+    contexts: tuple[ContractContext, ...],
+    data: QueryData,
+    day: date,
+    as_of: datetime,
+) -> tuple[ContractCoverage, ...]:
+    result: list[ContractCoverage] = []
+    for item in contexts:
+        contract = item.contract
+        key = (contract.symbol, contract.expiry, day)
+        result.append(
+            ContractCoverage(
+                symbol=contract.symbol,
+                expiry=contract.expiry,
+                bar_count=data.counts.get(key, 0),
+                missing=_reported_ranges(item, day, day_facts.facts(data, item, day), as_of),
+            )
+        )
+    return tuple(result)
+
+
+def _reported_ranges(
+    ctx: ContractContext,
+    day: date,
+    facts: DayFacts,
+    as_of: datetime,
+) -> tuple[MinuteRange, ...]:
+    classified = minute_status_ranges(
+        MinuteStatusInput(
+            contract=ctx.contract,
+            day=day,
+            schedule=ctx.schedule,
+            holidays=ctx.holidays,
+            as_of=as_of,
+            scope=session_window(expected_minutes(day, ctx.schedule)),
+            stored=facts.stored,
+            coverage=facts.coverage,
+            irregular_reason=facts.irregular_reason,
+        )
+    )
+    return tuple(
+        value
+        for group in classified
+        if group.status is MinuteStatus.NO_BAR_REPORTED
+        for value in group.ranges
+    )
+
+
+def _contexts(
+    reference: ReferenceData,
+    ctx: ContractContext,
+    day: date,
+) -> tuple[ContractContext, ...]:
+    window = expected_minutes(day, ctx.schedule)
+    found: dict[tuple[str, str], ContractContext] = {}
+    for symbol, instrument in reference.registry.instruments.items():
+        if instrument.calendar_group != ctx.instrument.calendar_group:
+            continue
+        calendar = ExpiryCalendar(ctx.schedule, ctx.holidays)
+        for year in range(day.year - OUTSIDE_YEARS, day.year + OUTSIDE_YEARS + 1):
+            for contract in generate_contracts(instrument, calendar, year, year):
+                if contract_life_status(contract, window) is not None:
+                    continue
+                found[(symbol, contract.expiry)] = ContractContext(
+                    contract, instrument, ctx.schedule, ctx.holidays
+                )
+    return tuple(found.values())

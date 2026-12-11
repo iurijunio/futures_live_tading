@@ -4,7 +4,12 @@ import asyncio
 from collections.abc import Callable
 
 import nats
-from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_WRITE
+from contracts.subjects import (
+    BAR_STORE_LAST_TS,
+    BAR_STORE_MARK_FINAL,
+    BAR_STORE_STATUS,
+    BAR_STORE_WRITE,
+)
 from nats.aio.client import Client
 from nats.aio.msg import Msg
 
@@ -27,7 +32,12 @@ class NatsBus:
         self.client = client
         await client.subscribe(BAR_STORE_WRITE, cb=self._on_write)
         await client.subscribe(BAR_STORE_MARK_FINAL, cb=self._on_mark_final)
-        log_event("bus_connected", subjects=[BAR_STORE_WRITE, BAR_STORE_MARK_FINAL])
+        await client.subscribe(BAR_STORE_LAST_TS, cb=self._on_last_ts)
+        await client.subscribe(BAR_STORE_STATUS, cb=self._on_status)
+        log_event(
+            "bus_connected",
+            subjects=[BAR_STORE_WRITE, BAR_STORE_MARK_FINAL, BAR_STORE_LAST_TS, BAR_STORE_STATUS],
+        )
         try:
             while True:
                 await asyncio.sleep(SLEEP_SECONDS)
@@ -40,6 +50,12 @@ class NatsBus:
 
     async def _on_mark_final(self, message: Msg) -> None:
         await self._reply(message, self.handlers.mark_final)
+
+    async def _on_last_ts(self, message: Msg) -> None:
+        await self._reply(message, self.handlers.last_ts)
+
+    async def _on_status(self, message: Msg) -> None:
+        await self._reply(message, self.handlers.status)
 
     async def _reply(self, message: Msg, handler: Callable[[bytes], bytes]) -> None:
         payload = await asyncio.to_thread(handler, message.data)

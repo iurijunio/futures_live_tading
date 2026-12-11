@@ -7,6 +7,7 @@ import pytest
 from bar_store.batch_write import BatchWriter
 from bar_store.bus import BusHandlers
 from bar_store.config import StorageConfig
+from bar_store.status_report import StatusReader
 from bar_store.storage import BarStore
 from contracts.reference import ReferenceData, load_reference
 from support import FIXED_NOW, FakeBus, ServiceBundle, make_market
@@ -38,7 +39,7 @@ def service(config: StorageConfig, reference: ReferenceData) -> Iterator[Service
     store.start()
     writer = BatchWriter(store, reference, clock=lambda: FIXED_NOW)
     writer.start()
-    handlers = BusHandlers(writer)
+    handlers = BusHandlers(writer, StatusReader(store, reference))
     bundle = ServiceBundle(store=store, writer=writer, handlers=handlers, bus=FakeBus(handlers))
     try:
         yield bundle

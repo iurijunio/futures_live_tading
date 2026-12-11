@@ -169,9 +169,17 @@ def _life_status(
     request: DayStatusInput,
     session: tuple[MinuteRange, ...],
 ) -> DayStatus | None:
-    if session and session[-1].end <= request.contract.first_minute:
+    return contract_life_status(request.contract, session)
+
+
+def contract_life_status(
+    contract: Contract,
+    session: tuple[MinuteRange, ...],
+) -> DayStatus | None:
+    """Return the whole-day life status, or None when the contract trades that day."""
+    if session and session[-1].end <= contract.first_minute:
         return DayStatus.NOT_LISTED
-    if session and session[0].start > request.contract.last_minute:
+    if session and session[0].start > contract.last_minute:
         return DayStatus.EXPIRED
     return None
 
