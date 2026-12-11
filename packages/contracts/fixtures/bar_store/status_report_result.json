@@ -1,0 +1,1 @@
+{"type":"status_report_result","schema_version":1,"days":[{"trade_date":"2025-01-01","status":"closed","kind":"irregular","reason":"holiday_closed","calendar_row":{"calendar_file":"config/market/holidays/equity_index.toml","row_key":"2025-01-01"},"minutes":[{"status":"outside_session","ranges":[{"start":1735689600000000000,"end":1735689660000000000}]}]}]}
