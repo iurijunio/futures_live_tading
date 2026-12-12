@@ -17,11 +17,8 @@
       "model": "opencode-go/hy4-flash"
     },
     "reviewer": {
-      "agent": "opencode",
-      "model": "opencode-go/deepseek-v4.1-flash",
-      "globalSkills": [
-        "caveman"
-      ]
+      "agent": "pi",
+      "model": "opencode-go/deepseek-v4.1-flash"
     },
     "researcher": {
       "agent": "claude",

@@ -20,6 +20,9 @@ defines BLOCKING, MINOR and SUGGEST.
    - Stack: a new runtime, language, server or dependency the project did not use.
    - Neutrality: a name that belongs to one tool (agent, vendor, framework) outside the one module
      meant to hold it; adding a supported tool must not need edits elsewhere.
+   - Fragility: any value or assumption that breaks with a small change in date, host, user, path,
+     locale, data size or order, beyond what `check` warns about. Look for lists, time zones, limits
+     and tolerances written into code or repeated in several files that should be configuration.
    - Order: code that depends on object key or file listing order instead of a declared list.
    - Rerun: run any install, migration or generator twice; the second run changes nothing, leaves no
      stale file or duplicate entry from an older layout, and never overwrites the user's edits.
