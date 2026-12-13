@@ -50,7 +50,8 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
    Task files are the `<task-file>` of `start`. `node .flow/lib/cli.mjs features` lists progress.
 1. `node .flow/lib/cli.mjs preflight` - any FAIL: stop and ask the user.
 2. `node .flow/lib/cli.mjs new <run> [feature|bugfix]`. A feature gets its own branch `feature/<run>` in the
-   project folder and its own implementer session; all bugfix runs share one standing session. Add
+   project folder and its own implementer session; all bugfix runs share one standing session. A later
+   run of the same feature is named `<feature>-r<N>` and is started on the feature branch. Add
    `--worktree` only when the user approves it (they keep working in the project folder, or the work may
    be thrown away): commit docs/ first. Without it, never switch branches while the run is open.
 3. Feature: the subtask file from the plan is the task. Bugfix: write goal, files, limits and

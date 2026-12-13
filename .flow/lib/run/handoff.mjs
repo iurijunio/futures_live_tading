@@ -22,7 +22,7 @@ function verdictOf(root, id, stage) {
 
 function whereLine(state, id) {
   if (state.worktree) return `Worktree: ${state.worktree.path} (branch ${featureBranch(id)})`;
-  return state.kind === "feature" ? `Branch ${featureBranch(id)} in the project folder.` : "Bugfix in the project folder.";
+  return state.kind === "feature" ? `Branch ${state.branch ?? featureBranch(id)} in the project folder.` : "Bugfix in the project folder.";
 }
 
 export function writeHandoff(root, id) {

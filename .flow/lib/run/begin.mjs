@@ -5,11 +5,11 @@ import { run } from "../proc.mjs";
 import { closeRun } from "./close.mjs";
 import { COLUMN, setColumn } from "./board.mjs";
 import { writeCurrentRun } from "./current-run.mjs";
-import { createFeatureWorktree, featureBranch, harnessAdvice, missingHarness, removeFeatureWorktree, startFeatureBranch } from "./feature-worktree.mjs";
+import { createFeatureWorktree, harnessAdvice, missingHarness, removeFeatureWorktree, startFeatureBranch } from "./feature-worktree.mjs";
 import { createRun } from "./new-run.mjs";
 import { DOCS_DIR } from "../docs/layout.mjs";
 import { runDir, runTempDir } from "./paths.mjs";
-import { readState, withWorktree, writeState } from "./state.mjs";
+import { readState, withBranch, withWorktree, writeState } from "./state.mjs";
 
 function attachWorktree(root, id, worktree, config) {
   const missing = missingHarness(worktree.path, config);
@@ -34,8 +34,9 @@ function abandon(root, id, worktree, error) {
 
 function beginOnBranch(root, id) {
   try {
-    const from = startFeatureBranch(root, id);
-    return `run ${id} (feature) created; branch: ${featureBranch(id)} (from ${from}) in the project folder; temp: ${runTempDir(id)}`;
+    const { branch, from } = startFeatureBranch(root, id);
+    writeState(root, id, withBranch(readState(root, id), branch));
+    return `run ${id} (feature) created; branch: ${branch} (${from === branch ? "continued" : `from ${from}`}) in the project folder; temp: ${runTempDir(id)}`;
   } catch (error) {
     return abandon(root, id, null, error);
   }

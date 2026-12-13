@@ -2,7 +2,7 @@
 // Reports only. Merge, removal and push are done by the user's decision.
 import { run } from "../proc.mjs";
 import { FLOW_DIR } from "./paths.mjs";
-import { FEATURE_BRANCH_PATTERN, FEATURE_BRANCH_PREFIX, featureBranch, removeWorktreeCommand, worktreeSelector } from "./feature-worktree.mjs";
+import { FEATURE_BRANCH_PATTERN, FEATURE_BRANCH_PREFIX, continuesFeature, removeWorktreeCommand, worktreeSelector } from "./feature-worktree.mjs";
 
 const git = (cwd, ...args) => {
   const result = run("git", args, { cwd });
@@ -63,7 +63,7 @@ const baseLine = ({ base, current, unpushed }) =>
   `base: ${base}${current && current !== base ? ` (the project folder is on ${current})` : ""}${unpushed ? `, ${unpushed} commit(s) not pushed (push only if the user asks)` : ""}`;
 
 function featureLine(feature, base, runId) {
-  const mark = runId && feature.name === featureBranch(runId) ? " (this run)" : "";
+  const mark = runId && continuesFeature(feature.name, runId) ? " (this run)" : "";
   return `- ${feature.name}${mark}: ${nextStep(feature, base)}`;
 }
 
@@ -71,7 +71,7 @@ function nextStep({ name, path, checkedOut, merged, ahead, dirty }, base) {
   const remove = path ? removeWorktreeCommand(worktreeSelector(path)) : `git branch -d ${name}`;
   const leave = checkedOut ? `git switch ${base}, ` : "";
   if (dirty) return `uncommitted changes in ${path ?? "the project folder"}; commit or discard them before merging`;
-  if (merged) return `already in ${base}; remove with: ${leave}${remove}`;
+  if (merged) return `already in ${base}; only when the feature is finished, remove with: ${leave}${remove}`;
   return `${ahead} commit(s) ahead of ${base}; ${checkedOut ? leave : `from ${base}: `}git merge --no-ff ${name}, then ${remove}`;
 }
 
