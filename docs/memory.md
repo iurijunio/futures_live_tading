@@ -19,6 +19,8 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - SIM on the free delayed feed validates services, orders and risk only; strategy performance needs a real-time feed and the live-vs-history check rerun.
 - The owner never researches strategies on irregular days (holidays, early closes, market-wide halts); bar-store marks them so backtests skip them.
 
+- history-backfill: every registry contract from its first minute, raw per contract, newest first; continuous series/rolls are a later feature.
+- history-backfill: own schedule + manual range command; refetch at two configured delays after each calendar group's close (mark final), no fixed clock time; retry short/empty/disconnected with backoff, never final; 5% guard refusal = log + NATS alert event, no auto force; halted day with no other holes is complete; reaches NT8 via bridge_client TCP; resumes from bar_store.status, no own state.
 ## Lessons
 - Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.
 - Workers may not commit; the coordinator commits on the feature branch at close.
