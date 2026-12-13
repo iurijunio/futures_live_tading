@@ -112,8 +112,6 @@ class BridgeHeader(msgspec.Struct, frozen=True):
     protocol_version: int
 
 
-MessageHeader = BridgeHeader
-
 MESSAGE_TYPES = frozenset(member.__struct_config__.tag for member in get_args(BridgeMessage))
 
 

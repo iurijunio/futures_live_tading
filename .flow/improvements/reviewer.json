@@ -229,6 +229,16 @@
         "history-backfill-kit"
       ],
       "status": "open"
+    },
+    {
+      "id": "6cf358",
+      "kind": "suggest",
+      "text": "The one-definition invariant only runs when `packages/service_kit` tests are selected, so `uv run pytest services/<name>` or `uv run pytest packages/contracts` never checks it; add `uv run pytest packages/service_kit/tests/test_one_definition.py` to `checks` in `.flow/config.json` so the repo-wide rule is enforced on every run.",
+      "count": 1,
+      "runs": [
+        "history-backfill-fixes"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

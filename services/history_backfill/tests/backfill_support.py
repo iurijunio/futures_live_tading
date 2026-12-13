@@ -25,12 +25,12 @@ from contracts.bars import BAR_HISTORY, SCHEMA_VERSION, BarMessage
 from contracts.reference import ReferenceData, load_reference
 from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
 from domain.bar_status import DayKind, DayStatus
+from domain.bars import NS_PER_MINUTE
 from domain.registry import Registry
 
 ROOT = Path(__file__).resolve().parents[3]
 MARKET = ROOT / "config" / "market"
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-NS_PER_MINUTE = 60_000_000_000
 MINUTE = timedelta(minutes=1)
 TEST_SYMBOL = "ZZZZ"
 TEST_EXPIRY = "2026-04"
