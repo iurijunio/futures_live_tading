@@ -20,12 +20,17 @@ function verdictOf(root, id, stage) {
   }
 }
 
+function whereLine(state, id) {
+  if (state.worktree) return `Worktree: ${state.worktree.path} (branch ${featureBranch(id)})`;
+  return state.kind === "feature" ? `Branch ${featureBranch(id)} in the project folder.` : "Bugfix in the project folder.";
+}
+
 export function writeHandoff(root, id) {
   const state = readState(root, id);
   const stages = Object.keys(STAGES).map((stage) => `- ${stage}: ${verdictOf(root, id, stage)}`);
   const lines = [
     `# Handoff: run ${id} (${state.kind})`,
-    state.worktree ? `Worktree: ${state.worktree.path} (branch ${featureBranch(id)})` : "No worktree (bugfix).",
+    whereLine(state, id),
     ...stages,
     "Written at close. Branches may have changed since: run `branches` for their current state.",
   ];

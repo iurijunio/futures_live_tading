@@ -1,4 +1,5 @@
-// A feature runs in its own Orca worktree and branch. Created once, when the run begins.
+// A feature runs on its own branch, in the project folder or, on request, in its own Orca worktree.
+// Both are created once, when the run begins.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { markerOf } from "../adapters/index.mjs";
@@ -20,11 +21,23 @@ export function baseArgs(root) {
 }
 
 /** The one place that names a feature branch and builds the commands that act on its worktree. */
-export const featureBranch = (id) => `feature/${id}`;
-export const FEATURE_BRANCH_PATTERN = "feature/*";
+export const FEATURE_BRANCH_PREFIX = "feature/";
+export const featureBranch = (id) => `${FEATURE_BRANCH_PREFIX}${id}`;
+export const FEATURE_BRANCH_PATTERN = `${FEATURE_BRANCH_PREFIX}*`;
 export const worktreeSelector = (path) => `path:${path}`;
 export const removeWorktreeArgs = (selector, { force = false } = {}) => ["worktree", "rm", "--worktree", selector, ...(force ? ["--force"] : []), "--delete-branch"];
 export const removeWorktreeCommand = (selector, options) => `orca ${removeWorktreeArgs(selector, options).join(" ")}`;
+
+/** Switches the project folder to a new feature branch (or stays on it). Returns the branch it started from. */
+export function startFeatureBranch(root, id) {
+  const branch = featureBranch(id);
+  const current = run("git", ["branch", "--show-current"], { cwd: root }).stdout?.trim() ?? "";
+  if (current === branch) return branch;
+  if (current.startsWith(FEATURE_BRANCH_PREFIX)) throw new Error(`the project folder is on ${current}; switch to the base branch first, so ${branch} does not start on top of it`);
+  const result = run("git", ["switch", "-c", branch], { cwd: root });
+  if (!result.ok) throw new Error(`could not create ${branch}: ${tail(result.output, 2)}`);
+  return current || "a detached HEAD";
+}
 
 /** Returns { path, selector } of the new worktree. */
 export function createFeatureWorktree(root, id) {

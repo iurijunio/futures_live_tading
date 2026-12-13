@@ -43,14 +43,16 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
 - `.flow/config.json` gets `checks` only after the user answers: the commands, or `"none: <reason>"`.
 
 ## Procedure
-0. Spec first. Commit docs/ before `new`: the feature worktree starts from the last commit. New
+0. Spec first, in the project folder. New
    project: `node .flow/lib/cli.mjs docs-init`, then fill `docs/prd.md` and `docs/constitution.md` with the user
    (the user approves both). Each feature: `node .flow/lib/cli.mjs feature <slug>`, fill `spec.md` (user
    approves), then `plan.md`, then one file per subtask with `node .flow/lib/cli.mjs task <feature-id> <slug>`.
    Task files are the `<task-file>` of `start`. `node .flow/lib/cli.mjs features` lists progress.
 1. `node .flow/lib/cli.mjs preflight` - any FAIL: stop and ask the user.
-2. `node .flow/lib/cli.mjs new <run> [feature|bugfix]`. A feature gets its own worktree, branch and implementer
-   session; all bugfix runs share one standing implementer session.
+2. `node .flow/lib/cli.mjs new <run> [feature|bugfix]`. A feature gets its own branch `feature/<run>` in the
+   project folder and its own implementer session; all bugfix runs share one standing session. Add
+   `--worktree` only when the user approves it (they keep working in the project folder, or the work may
+   be thrown away): commit docs/ first. Without it, never switch branches while the run is open.
 3. Feature: the subtask file from the plan is the task. Bugfix: write goal, files, limits and
    done-when to `.flow/runs/<run>/implement-task.md`.
 4. `node .flow/lib/cli.mjs start <run> implement <task-file>`, then end your turn.
@@ -58,8 +60,7 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
    review blind). Write `.flow/runs/<run>/review-task.md`, `start <run> review <task-file>`, end your turn.
 6. `node .flow/lib/cli.mjs report <run> review`. Blocking items: one `fix` stage (it goes to the same
    implementer session). No blocking: skip.
-7. After a fix, read `node .flow/lib/cli.mjs report <run> fix`, run the done-when check yourself, with cwd in the feature worktree that `new`
-   printed (`node .flow/lib/cli.mjs check` too). No second review. Minor items are only listed.
+7. After a fix, read `node .flow/lib/cli.mjs report <run> fix`, run the done-when check yourself, with cwd in the folder the run works in (`node .flow/lib/cli.mjs check` too). No second review. Minor items are only listed.
 8. `node .flow/lib/cli.mjs close <run>` (it moves the card to Done when a review ran). Tell the user what it
    lists as left in the temp folder. Then Learning and memory below.
 9. Worker tabs stay open so the user can inspect them. Only when the user says to close them:
