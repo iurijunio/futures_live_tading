@@ -15,6 +15,9 @@ export const ROLE_SKILLS = {
   coordinator: ["humanize", "promote-improvement", "curate-memory"],
 };
 
+/** Where a worker finds a skill by name: the tool's own folder when it has one, else the neutral one. */
+export const skillPathPattern = (skillsDir) => (skillsDir ? `${skillsDir}/<name>/SKILL.md` : `${NEUTRAL_SKILLS_DIR}/<name>.md`);
+
 /** Skills a tool loads from its own folder. */
 export const skillFiles = (role, skillsDir) =>
   (ROLE_SKILLS[role] ?? []).map((name) => ({ name, path: `${skillsDir}/${name}/SKILL.md` }));
