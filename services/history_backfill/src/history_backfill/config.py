@@ -1,0 +1,143 @@
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+SERVICE_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG_FILE = SERVICE_DIR / "history_backfill.toml"
+TOKEN_ENV = "NT_BRIDGE_TOKEN"  # static-ok: environment variable name, not a secret
+DEFAULT_HOST = "127.0.0.1"  # static-ok: local default, overridden by the config file
+DEFAULT_PORT = 9090
+MAX_PORT = 65535
+DEFAULT_HISTORY_TIMEOUT = 60.0
+DEFAULT_NATS_URL = "nats://localhost:4222"  # static-ok: local default, overridden by the config file
+DEFAULT_REQUEST_TIMEOUT = 30.0
+DEFAULT_FIRST_WAIT = 1.0
+DEFAULT_FACTOR = 2.0
+DEFAULT_TRIES = 3
+DEFAULT_AFTER_CLOSE_MINUTES = 30
+DEFAULT_SECOND_HOURS = 15
+
+
+@dataclass(frozen=True, slots=True)
+class BridgeConfig:
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
+    history_timeout: float = DEFAULT_HISTORY_TIMEOUT
+
+
+@dataclass(frozen=True, slots=True)
+class StoreConfig:
+    nats_url: str = DEFAULT_NATS_URL
+    request_timeout: float = DEFAULT_REQUEST_TIMEOUT
+
+
+@dataclass(frozen=True, slots=True)
+class RetryConfig:
+    first_wait: float = DEFAULT_FIRST_WAIT
+    factor: float = DEFAULT_FACTOR
+    tries: int = DEFAULT_TRIES
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleConfig:
+    after_close_delay: timedelta = timedelta(minutes=DEFAULT_AFTER_CLOSE_MINUTES)
+    second_delay: timedelta = timedelta(hours=DEFAULT_SECOND_HOURS)
+
+
+@dataclass(frozen=True, slots=True)
+class LoadConfig:
+    earliest: Mapping[str, date] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class BackfillConfig:
+    bridge: BridgeConfig
+    store: StoreConfig
+    retry: RetryConfig
+    schedule: ScheduleConfig
+    load: LoadConfig
+    token: str
+
+
+def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
+    with path.open("rb") as stream:
+        raw = tomllib.load(stream)
+    bridge = raw.get("bridge", {})
+    store = raw.get("store", {})
+    retry = raw.get("retry", {})
+    schedule = raw.get("schedule", {})
+    config = BackfillConfig(
+        bridge=BridgeConfig(
+            host=bridge.get("host", DEFAULT_HOST),
+            port=bridge.get("port", DEFAULT_PORT),
+            history_timeout=bridge.get("history_timeout", DEFAULT_HISTORY_TIMEOUT),
+        ),
+        store=StoreConfig(
+            nats_url=store.get("nats_url", DEFAULT_NATS_URL),
+            request_timeout=store.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
+        ),
+        retry=RetryConfig(
+            first_wait=retry.get("first_wait", DEFAULT_FIRST_WAIT),
+            factor=retry.get("factor", DEFAULT_FACTOR),
+            tries=retry.get("tries", DEFAULT_TRIES),
+        ),
+        schedule=ScheduleConfig(
+            after_close_delay=timedelta(
+                minutes=schedule.get("after_close_delay_minutes", DEFAULT_AFTER_CLOSE_MINUTES)
+            ),
+            second_delay=timedelta(hours=schedule.get("second_delay_hours", DEFAULT_SECOND_HOURS)),
+        ),
+        load=LoadConfig(earliest=_earliest(path, raw.get("load", {}))),
+        token=os.environ.get(TOKEN_ENV, ""),
+    )
+    _validate(path, config)
+    return config
+
+
+def _earliest(path: Path, raw: Mapping[str, Any]) -> Mapping[str, date]:
+    result: dict[str, date] = {}
+    for symbol, value in raw.get("earliest", {}).items():
+        try:
+            result[symbol] = value if isinstance(value, date) else date.fromisoformat(str(value))
+        except ValueError as exc:
+            raise ValueError(f"{path}: load.earliest.{symbol} must be a trade date") from exc
+    return result
+
+
+def _validate(path: Path, config: BackfillConfig) -> None:
+    _validate_endpoints(path, config)
+    _validate_timing(path, config)
+    if not config.token:
+        raise ValueError(f"{TOKEN_ENV} is not set")
+
+
+def _validate_endpoints(path: Path, config: BackfillConfig) -> None:
+    if not config.bridge.host:
+        raise ValueError(f"{path}: bridge.host must not be empty")
+    if not 1 <= config.bridge.port <= MAX_PORT:
+        raise ValueError(f"{path}: bridge.port must be between 1 and {MAX_PORT}")
+    if config.bridge.history_timeout <= 0:
+        raise ValueError(f"{path}: bridge.history_timeout must be positive")
+    if not config.store.nats_url.startswith("nats://"):
+        raise ValueError(f"{path}: store.nats_url must start with nats://")
+    if config.store.request_timeout <= 0:
+        raise ValueError(f"{path}: store.request_timeout must be positive")
+
+
+def _validate_timing(path: Path, config: BackfillConfig) -> None:
+    if config.retry.first_wait < 0:
+        raise ValueError(f"{path}: retry.first_wait cannot be negative")
+    if config.retry.factor < 1:
+        raise ValueError(f"{path}: retry.factor must be at least 1")
+    if config.retry.tries < 1:
+        raise ValueError(f"{path}: retry.tries must be at least 1")
+    if config.schedule.after_close_delay < timedelta(0):
+        raise ValueError(f"{path}: schedule.after_close_delay_minutes cannot be negative")
+    if config.schedule.second_delay < timedelta(0):
+        raise ValueError(f"{path}: schedule.second_delay_hours cannot be negative")

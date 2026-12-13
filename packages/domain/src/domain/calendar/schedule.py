@@ -3,6 +3,8 @@ from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from zoneinfo import ZoneInfo
 
+from domain.calendar.holidays import CalendarStatus, HolidayTable
+
 
 @cache
 def _zone(name: str) -> ZoneInfo:
@@ -63,6 +65,22 @@ def expected_minutes(trade_date: date, schedule: WeeklySchedule) -> tuple[Minute
     session = MinuteRange(start.astimezone(UTC), end.astimezone(UTC))
     breaks = _break_ranges(open_date, trade_date, session, schedule)
     return _subtract(session, breaks)
+
+
+def session_close(
+    trade_date: date,
+    schedule: WeeklySchedule,
+    holidays: HolidayTable,
+) -> datetime | None:
+    """UTC end of the last expected minute, or none when the day has no session.
+
+    An early-close row carries no hour, so the weekly close is a late bound; a fetch after it is
+    also after the real early close, which is what the final-mark rule needs.
+    """
+    if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED:
+        return None
+    ranges = expected_minutes(trade_date, schedule)
+    return ranges[-1].end if ranges else None
 
 
 def _previous_open_date(trade_date: date, schedule: WeeklySchedule) -> date | None:

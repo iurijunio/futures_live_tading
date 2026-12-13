@@ -55,7 +55,7 @@ const COMMANDS = {
     const text = formatChecks(checks);
     return checks.some((check) => !check.ok) ? fail(text) : text;
   }],
-  new: [1, ([id, kind]) => beginRun(root, id, kind, config())],
+  new: [1, ([id, kind], flags) => beginRun(root, id, kind, config(), { worktree: flags.worktree })],
   start: [3, ([id, stage, taskFile], flags) => {
     const result = startStage({ root, id, stage, taskFile, config: config(), userApproved: flags["user-approved"] });
     return result.ok ? result.output : fail(result.output);
@@ -109,7 +109,7 @@ function checksNotice() {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { "user-approved": { type: "boolean", default: false } },
+    options: { "user-approved": { type: "boolean", default: false }, worktree: { type: "boolean", default: false } },
   });
   const [name, ...args] = positionals;
   const entry = COMMANDS[name];

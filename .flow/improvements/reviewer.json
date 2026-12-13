@@ -209,6 +209,16 @@
         "test-gates"
       ],
       "status": "open"
+    },
+    {
+      "id": "dcad2c",
+      "kind": "suggest",
+      "text": "The workspace has no home for helpers a service shares with another service, which is why run 1 produced three copies (`log_event`, the alert/bus `ContractKey`+`MessageHeader`, `NS_PER_MINUTE`). Before tasks 003-006 repeat them, decide one place (a `contracts` submodule for `log_event` and the shared key struct, or a small `packages/service_kit` workspace member), add it to `docs/constitution.md` and import it from both services; I am asking the coordinator, not adding a package on my own.",
+      "count": 1,
+      "runs": [
+        "history-backfill-r1"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

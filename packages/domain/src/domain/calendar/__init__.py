@@ -8,6 +8,7 @@ from domain.calendar.schedule import (
     MinuteRange,
     WeeklySchedule,
     expected_minutes,
+    session_close,
     trading_day,
 )
 
@@ -19,5 +20,6 @@ __all__ = [
     "MinuteRange",
     "WeeklySchedule",
     "expected_minutes",
+    "session_close",
     "trading_day",
 ]

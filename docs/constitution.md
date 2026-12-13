@@ -23,8 +23,8 @@ Rules every agent follows in this project. Short, checkable, no wishes.
 - `packages/bridge_client/` - shared asyncio bridge client and fake bridge for tests; network code
   that imports `contracts` and `domain` but never another service.
 - `services/<name>/` - one process per service (`bar_store`, `history_backfill`, `live_bars`,
-  `execution`, `risk_guard`, `strategy_runner`). A service imports `domain` and `contracts`, never
-  another service.
+  `execution`, `risk_guard`, `strategy_runner`). A service imports `domain` and `contracts`, and
+  `bridge_client` when it talks to the bridge; never another service.
 - `bridge/ninjatrader/` - the C# AddOn and its protocol docs. It talks only the protocol defined in
   `packages/contracts/`.
 - `infra/` - NATS config, service run files. `scripts/` - one-off tools. `config/market/` - shared reference data in
