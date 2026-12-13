@@ -9,9 +9,9 @@ from contracts.bar_files import (
     ManifestError,
     current_files,
 )
+from service_kit.logging import log_event
 
 from bar_store.config import StorageConfig
-from bar_store.logging import log_event
 from bar_store.storage.errors import StorageMigrationError
 from bar_store.storage.manifest_io import write_manifest, write_snapshot
 

@@ -5,8 +5,7 @@ from typing import Protocol
 from contracts.alerts import AlertKind, BackfillAlert, encode_alert
 from contracts.bar_store import ContractKey
 from contracts.subjects import ALERTS_HISTORY_BACKFILL
-
-from history_backfill.logging import log_event
+from service_kit.logging import log_event
 
 
 class Publisher(Protocol):

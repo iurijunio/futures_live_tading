@@ -12,10 +12,10 @@ from contracts.bar_store import (
 from contracts.bar_store.errors import StoreErrorCode, StoreProtocolError
 from contracts.errors import InvalidBarError, UnknownSchemaVersionError
 from domain.batch_checks import BatchRejectError
+from service_kit.logging import log_event
 
 from bar_store.batch_write import BatchWriter, WriteError
 from bar_store.batch_write.errors import from_reject
-from bar_store.logging import log_event
 from bar_store.status_report import StatusReader
 from bar_store.storage.errors import StorageError
 

@@ -30,6 +30,7 @@ from domain.batch_checks import (
     check_final_day_guard,
 )
 from domain.calendar import MinuteRange
+from service_kit.logging import log_event
 
 from bar_store import fetch_records, final_marks, known_gaps, load_log
 from bar_store.batch_write import context as quality_context
@@ -39,7 +40,6 @@ from bar_store.batch_write.errors import WriteError, from_reject
 from bar_store.batch_write.models import BarValues, ContractContext, FetchTime, LoadEntry
 from bar_store.batch_write.resolve import contract as resolve_contract
 from bar_store.batch_write.state import StateUpdates, TableState
-from bar_store.logging import log_event
 from bar_store.storage import BarStore
 
 Work = tuple[Future, Callable[[], object]]

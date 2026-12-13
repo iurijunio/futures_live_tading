@@ -3,6 +3,7 @@ from enum import StrEnum
 import msgspec
 
 from contracts.bar_store.messages import ContractKey
+from contracts.envelope import MessageHeader
 
 SCHEMA_VERSION = 1
 
@@ -45,11 +46,6 @@ class BackfillAlert(AlertBase, tag="backfill_alert"):
 
 AlertMessage = BackfillAlert
 ALERT_TYPES = frozenset({BackfillAlert.__struct_config__.tag})
-
-
-class MessageHeader(msgspec.Struct, frozen=True):
-    type: str
-    schema_version: int
 
 
 def check_version(version: int) -> None:

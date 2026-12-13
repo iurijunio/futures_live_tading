@@ -11,6 +11,7 @@ from contracts.bar_store.errors import (
     UnknownStoreVersionError,
 )
 from contracts.bars import BarMessage, validate_bar
+from contracts.envelope import MessageHeader
 
 SCHEMA_VERSION = 1
 MAX_BARS_PER_BATCH = 3000
@@ -139,11 +140,6 @@ StoreMessage = (
     | StoreError
 )
 MESSAGE_TYPES = frozenset(member.__struct_config__.tag for member in get_args(StoreMessage))
-
-
-class MessageHeader(msgspec.Struct, frozen=True):
-    type: str
-    schema_version: int
 
 
 def check_version(version: int) -> None:

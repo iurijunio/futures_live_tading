@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from contracts.bar_files import FileManifest
+from service_kit.logging import log_event
 
-from bar_store.logging import log_event
 from bar_store.storage.manifest_io import manifest_temp_files, read_snapshot, snapshots
 
 

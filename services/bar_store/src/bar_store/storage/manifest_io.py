@@ -10,8 +10,8 @@ from contracts.bar_files import (
     decode_manifest,
     encode_manifest,
 )
+from service_kit.logging import log_event
 
-from bar_store.logging import log_event
 from bar_store.storage.errors import StorageError
 
 SNAPSHOT_DIR = "generations"

@@ -107,10 +107,12 @@ BridgeMessage = (
 )
 
 
-class MessageHeader(msgspec.Struct, frozen=True):
+class BridgeHeader(msgspec.Struct, frozen=True):
     type: str
     protocol_version: int
 
+
+MessageHeader = BridgeHeader
 
 MESSAGE_TYPES = frozenset(member.__struct_config__.tag for member in get_args(BridgeMessage))
 
@@ -129,7 +131,7 @@ def encode_message(message: BridgeMessage, registry: Registry) -> bytes:
 
 
 def decode_message(payload: bytes, registry: Registry) -> BridgeMessage:
-    header = msgspec.json.decode(payload, type=MessageHeader)
+    header = msgspec.json.decode(payload, type=BridgeHeader)
     if header.protocol_version != PROTOCOL_VERSION:
         raise UnknownProtocolVersionError(header.protocol_version)
     if header.type not in MESSAGE_TYPES:

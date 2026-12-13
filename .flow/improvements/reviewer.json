@@ -219,6 +219,16 @@
         "history-backfill-r1"
       ],
       "status": "open"
+    },
+    {
+      "id": "0fac2f",
+      "kind": "suggest",
+      "text": "The done-when of this task is a manual `rg` for `def log_event`, `^NS_PER_MINUTE =` and `^class MessageHeader`; turn it into a check so a future copy fails CI: a `pytest` case under `packages/service_kit/tests` (or a step in `.github/workflows/ci.yml` using `rg -c` over `packages/*/src services/*/src` asserting one hit per pattern) added to `checks` in `.flow/config.json`.",
+      "count": 1,
+      "runs": [
+        "history-backfill-kit"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

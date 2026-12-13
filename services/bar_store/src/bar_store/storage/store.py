@@ -9,9 +9,9 @@ from contracts.bar_files import (
     FileManifest,
     TableName,
 )
+from service_kit.logging import log_event
 
 from bar_store.config import StorageConfig
-from bar_store.logging import log_event
 from bar_store.storage.errors import StorageError
 from bar_store.storage.generation_writer import bar_group, write_generation, write_replacement
 from bar_store.storage.instance_lock import InstanceLock

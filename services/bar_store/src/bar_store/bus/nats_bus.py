@@ -12,9 +12,9 @@ from contracts.subjects import (
 )
 from nats.aio.client import Client
 from nats.aio.msg import Msg
+from service_kit.logging import log_event
 
 from bar_store.bus.handlers import BusHandlers
-from bar_store.logging import log_event
 
 SLEEP_SECONDS = 3600
 

@@ -7,7 +7,7 @@ from bridge_client import BridgeClient, BridgeClientError
 from bridge_client.events import BridgeErrorEvent, BridgeEvent, FeedStatusEvent
 from contracts.bars import BarMessage
 from contracts.bridge import BridgeErrorCode
-from domain.batch_checks.models import NS_PER_MINUTE
+from domain.bars import NS_PER_MINUTE
 
 from history_backfill.config import RetryConfig
 from history_backfill.fetch.models import FetchOutcome, FetchResult
