@@ -79,6 +79,26 @@
         "bar-store-write"
       ],
       "status": "open"
+    },
+    {
+      "id": "902dcd",
+      "kind": "error",
+      "text": "review of history-backfill-kit passed without EVIDENCE; coordinator ran the checks itself, closed and committed instead of telling the user and asking",
+      "count": 1,
+      "runs": [
+        "none"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "9fac96",
+      "kind": "error",
+      "text": "report flags 'pass without EVIDENCE' on history-backfill-fixes review although review-report.md has 'EVIDENCE:' at line 2 followed by text and a code fence; parser likely misses this layout",
+      "count": 1,
+      "runs": [
+        "history-backfill-fixes"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

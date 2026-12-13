@@ -29,3 +29,4 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - NT8: history requested while disconnected returns NoError with partial bars; use LookupPolicy.Provider and check the connection. Details in docs/research/nt8-probe-results.md.
 - NT8 history of the still-open trading day is incomplete, and delayed live bars carry ~15% of history volume: store bars from history, refetched after the day closes.
 - LSE MNQ differs from NinjaTrader history (0.28% of minutes identical on OHLCV, 1.37x lower volume); external sources only catch gross errors. See docs/research/export-samples-review.md.
+- A pass without EVIDENCE stops the run: tell the owner and ask; never verify yourself, close or commit in its place.

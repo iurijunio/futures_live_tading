@@ -6,9 +6,16 @@ Implement `DayBackfill.run(contract, trade_date, force=False)`: fetch, write in 
 and AC12 of `docs/features/005-history-backfill/spec.md` ("Marking final", "Failures",
 "Final-day guard"); see `plan.md` Run 2.
 
+Also close two leftovers of task 007:
+- `packages/service_kit/tests/test_one_definition.py` also catches an annotated module-level
+  assignment (`NS_PER_MINUTE: int = ...`); add a case for it.
+- `packages/service_kit/tests/test_logging.py` imports without the `kit_logging` alias (code
+  standard: no short import aliases).
+
 ## Files
 - `services/history_backfill/src/history_backfill/day/`.
 - Tests under `services/history_backfill/tests/day/`.
+- The two `packages/service_kit/tests/` files above.
 
 ## Limits
 - Use the `store/` and `fetch/` modules from task 002; change them only to fix a defect, and say so.
