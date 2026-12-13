@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from contracts.bar_files import FileManifest, current_files
 from contracts.bar_store import (
@@ -25,6 +25,7 @@ from domain.bar_status import (
     DayStatusInput,
     build_day_report,
 )
+from domain.bars import to_ns
 from domain.calendar import MinuteRange as DomainMinuteRange
 from domain.calendar import WeeklySchedule, expected_minutes
 
@@ -36,8 +37,6 @@ from bar_store.status_report.group import GroupCheck
 from bar_store.status_report.reading import ManifestReader, QueryData
 from bar_store.storage import BarStore, StorageError
 
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-NS_PER_MICROSECOND = 1_000
 MAX_REPLY_BYTES = 1_000_000
 DETAILED_DAYS = frozenset({DayStatus.NO_DATA})
 
@@ -187,8 +186,4 @@ def _calendar_row(ctx: ContractContext, day: date) -> CalendarRow | None:
 
 
 def _minute_range(value: DomainMinuteRange) -> MinuteRange:
-    return MinuteRange(start=_to_ns(value.start), end=_to_ns(value.end))
-
-
-def _to_ns(value: datetime) -> int:
-    return (value - EPOCH) // timedelta(microseconds=1) * NS_PER_MICROSECOND
+    return MinuteRange(start=to_ns(value.start), end=to_ns(value.end))

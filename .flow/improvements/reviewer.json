@@ -252,6 +252,16 @@
         "history-backfill-run2"
       ],
       "status": "open"
+    },
+    {
+      "id": "198b8b",
+      "kind": "suggest",
+      "text": "Add `NS_PER_MICROSECOND =` and `def to_ns` patterns to packages/service_kit/tests/test_one_definition.py (the implementer already recorded this), so the remaining copies in packages/domain/tests/bar_quality/*.py, packages/domain/tests/batch_checks/*.py and services/bar_store/tests/support.py are caught by a test instead of by review.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run3"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

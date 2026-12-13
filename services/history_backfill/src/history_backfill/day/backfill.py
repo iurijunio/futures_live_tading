@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 
 from contracts.alerts import AlertKind
 from contracts.bar_store import (
     MAX_BARS_PER_BATCH,
+    SCHEMA_VERSION,
     ContractKey,
     FetchRecord,
     MarkFinal,
@@ -16,7 +17,14 @@ from contracts.bar_store import (
 from contracts.bars import BarMessage
 from contracts.reference import ReferenceData
 from domain.bar_status import DayStatus
-from domain.calendar import HolidayTable, WeeklySchedule, expected_minutes, session_close
+from domain.bars import to_ns
+from domain.calendar import (
+    CalendarStatus,
+    HolidayTable,
+    WeeklySchedule,
+    expected_minutes,
+    session_close,
+)
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
@@ -25,8 +33,6 @@ from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError
 
 CALLER = "history_backfill"
 CONNECTION = "provider"
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-SCHEMA_VERSION = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,20 +64,21 @@ class DayBackfill:
     async def run(self, contract: Contract, trade_date: date, force: bool = False) -> DayResult:
         schedule, holidays = self._calendar(contract)
         session = expected_minutes(trade_date, schedule)
-        if not session:
-            return DayResult(trade_date)
-        start, end = _to_ns(session[0].start), _to_ns(session[-1].end)
-        result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
-        record = self._fetch_record(result, start, end)
         day = trade_date.isoformat()
         key = ContractKey(contract.symbol, contract.expiry)
+        if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED or not session:
+            log_event("day_skipped", contract=_fields(key), trade_date=day, reason="no_session")
+            return DayResult(trade_date)
+        start, end = to_ns(session[0].start), to_ns(session[-1].end)
+        result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
+        record = self._fetch_record(result, start, end)
         close = session_close(trade_date, schedule, holidays)
         try:
             await self._write(key, day, result.bars, record, force)
             reason = self._final_reason(result, close)
             if reason is not None:
                 log_event(
-                    "day_not_final",
+                    "day_skipped",
                     contract=_fields(key),
                     trade_date=day,
                     reason=reason,
@@ -104,9 +111,9 @@ class DayBackfill:
     def _final_reason(self, result: FetchResult, close: datetime | None) -> str | None:
         if close is None:
             return "no_session"
-        if self.clock() < _to_ns(close):
+        if self.clock() < to_ns(close):
             return "session_open"
-        if result.outcome.fetched_at < _to_ns(close):
+        if result.outcome.fetched_at < to_ns(close):
             return "fetch_before_close"
         if not result.outcome.complete:
             return "fetch_incomplete"
@@ -126,7 +133,15 @@ class DayBackfill:
             code=exc.code.value,
             detail=detail,
         )
-        await self.alerts.send(kind, key, day, detail, self.clock())
+        try:
+            await self.alerts.send(kind, key, day, detail, self.clock())
+        except Exception as publish_error:  # noqa: BLE001 - any bus failure leaves the store result intact
+            log_event(
+                "alert_publish_failed",
+                kind=kind.value,
+                trade_date=day,
+                detail=str(publish_error),
+            )  # swallow: alerts are optional; the store error still becomes a DayResult
 
     @staticmethod
     def _fetch_record(result: FetchResult, start: int, end: int) -> FetchRecord:
@@ -145,7 +160,3 @@ class DayBackfill:
 
 def _fields(key: ContractKey) -> dict[str, str]:
     return {"symbol": key.symbol, "expiry": key.expiry}
-
-
-def _to_ns(value: datetime) -> int:
-    return (value - EPOCH) // timedelta(microseconds=1) * 1_000

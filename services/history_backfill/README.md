@@ -1,9 +1,9 @@
 # history_backfill
 
 Downloads one-minute history from NinjaTrader through `bridge_client` and writes it to `bar_store`
-over NATS. This package currently holds the shared base: configuration, JSON logging, the store
-client, the alert publisher and the retrying day fetcher. The service loop, initial load, daily runs
-and manual command are added in later tasks.
+over NATS. The shared base holds configuration, JSON logging, the store client, the alert publisher
+and the retrying day fetcher. `load` drives the initial load through `day.DayBackfill`; the service
+loop, daily runs and manual command are added in later tasks.
 
 ## Configuration
 

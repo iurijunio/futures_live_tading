@@ -326,6 +326,26 @@
         "history-backfill-run2"
       ],
       "status": "open"
+    },
+    {
+      "id": "4d5a1d",
+      "kind": "suggest",
+      "text": "Add a `def to_ns`/`NS_PER_MICROSECOND =` pattern to `packages/service_kit/tests/test_one_definition.py` so the new one-definition rule for the datetime-to-nanoseconds helper is enforced by tests instead of review.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "b4b914",
+      "kind": "suggest",
+      "text": "Add `NS_PER_MICROSECOND =` and `def to_ns` patterns to `packages/service_kit/tests/test_one_definition.py` so copies of the nanosecond helper and constant are caught by a test instead of review.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run3"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

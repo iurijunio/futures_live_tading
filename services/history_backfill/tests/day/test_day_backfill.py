@@ -1,17 +1,19 @@
 import asyncio
 import json
-from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import date
 from typing import Any
 
 import pytest
 from backfill_support import (
+    FIXED_NS,
     NS_PER_MINUTE,
     TEST_EXPIRY,
     TEST_SYMBOL,
     FakeBus,
     bar,
     decode_requests,
+    session_bounds,
     write_result,
 )
 from contracts.alerts import AlertKind, decode_alert
@@ -27,7 +29,6 @@ from contracts.bars import BarMessage
 from contracts.reference import ReferenceData
 from contracts.subjects import ALERTS_HISTORY_BACKFILL
 from domain.bar_status import DayStatus
-from domain.calendar import expected_minutes
 from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.fetch import FetchOutcome, FetchResult
@@ -35,20 +36,9 @@ from history_backfill.store import AlertPublisher, StoreClient
 
 DAY = date(2026, 4, 1)
 TRIES = 3
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 LARGE_BATCH_COUNT = 2 * MAX_BARS_PER_BATCH + 501
 FULL_DAY_MESSAGES = 2
 CONTRACT_FIELDS = {"symbol": TEST_SYMBOL, "expiry": TEST_EXPIRY}
-
-
-def to_ns(value: datetime) -> int:
-    return (value - EPOCH) // timedelta(microseconds=1) * 1_000
-
-
-def session_bounds(reference: ReferenceData) -> tuple[int, int]:
-    schedule = reference.calendar_groups[reference.registry.get(TEST_SYMBOL).calendar_group]
-    session = expected_minutes(DAY, schedule)
-    return to_ns(session[0].start), to_ns(session[-1].end)
 
 
 def contract_for(reference: ReferenceData) -> Contract:
@@ -82,32 +72,41 @@ class ScriptedFetcher:
 def make_fetcher(
     reference: ReferenceData,
     bars: tuple[BarMessage, ...],
+    *,
+    day: date = DAY,
     **outcome_fields: object,
 ) -> ScriptedFetcher:
-    _start, end = session_bounds(reference)
+    _start, end = session_bounds(reference, day)
     complete = FetchOutcome(True, True, True, TRIES, end + 30 * NS_PER_MINUTE)
     outcome = replace(complete, **outcome_fields)
     return ScriptedFetcher(FetchResult(bars, outcome))
+
+
+@dataclass(frozen=True, slots=True)
+class RunOptions:
+    clock: int | None = None
+    force: bool = False
+    day: date = DAY
 
 
 def run_day(
     reference: ReferenceData,
     fetcher: ScriptedFetcher,
     bus: FakeBus,
-    *,
-    clock: int | None = None,
-    force: bool = False,
+    options: RunOptions | None = None,
 ) -> DayResult:
-    _start, end = session_bounds(reference)
-    now = end + 30 * NS_PER_MINUTE if clock is None else clock
+    options = options or RunOptions()
+    clock = options.clock
+    if clock is None:
+        clock = session_bounds(reference, options.day)[1] + 30 * NS_PER_MINUTE
     service = DayBackfill(
         fetcher,
         StoreClient(bus, reference.registry),
         AlertPublisher(bus),
         reference,
-        lambda: now,
+        lambda: clock,
     )
-    return asyncio.run(service.run(contract_for(reference), DAY, force=force))
+    return asyncio.run(service.run(contract_for(reference), options.day, force=options.force))
 
 
 def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
@@ -146,9 +145,14 @@ def test_gaps_are_marked_final_after_the_tries(reference: ReferenceData) -> None
     bus.reply_with(write_result(inserted=count - 10), MarkFinalResult(1, DayStatus.FINAL_WITH_GAPS))
 
     result = run_day(reference, fetcher, bus)
+    messages = decode_requests(bus, reference.registry)
+    writes = [item for item in messages if isinstance(item, WriteBars)]
+    finals = [item for item in messages if isinstance(item, MarkFinal)]
 
     assert result.status is DayStatus.FINAL_WITH_GAPS
-    finals = [item for item in decode_requests(bus, reference.registry) if isinstance(item, MarkFinal)]
+    assert len(writes) == 1 and len(writes[0].bars) == count - 10
+    assert (writes[0].fetch_record.requested_start, writes[0].fetch_record.requested_end) == (start, end)
+    assert fetcher.calls == [(TEST_SYMBOL, TEST_EXPIRY, start, end)]
     assert len(finals) == 1
     assert finals[0].fetch_record.complete and finals[0].fetch_record.connected_before
 
@@ -188,7 +192,7 @@ def test_open_day_is_not_marked_final(reference: ReferenceData) -> None:
     fetcher = make_fetcher(reference, bars_from(start, 3))
     bus.reply_with(write_result())
 
-    result = run_day(reference, fetcher, bus, clock=end - NS_PER_MINUTE)
+    result = run_day(reference, fetcher, bus, RunOptions(clock=end - NS_PER_MINUTE))
 
     assert result.status is None
     assert [subject for subject, _ in bus.requests] == ["bar_store.write"]
@@ -206,7 +210,10 @@ def test_fetch_before_close_is_not_marked_final(
 
     assert result.status is None
     assert [subject for subject, _ in bus.requests] == ["bar_store.write"]
-    assert any(item.get("reason") == "fetch_before_close" for item in logs(capsys))
+    assert any(
+        item.get("event") == "day_skipped" and item.get("reason") == "fetch_before_close"
+        for item in logs(capsys)
+    )
 
 
 def test_batches_are_bounded_and_each_carries_a_fetch_record(reference: ReferenceData) -> None:
@@ -283,13 +290,63 @@ def test_other_store_error_is_logged_and_alerted(
     assert alert.detail == "storage_failure: disk full"
 
 
+@pytest.mark.parametrize("day", [date(2026, 4, 3), date(2026, 4, 4)])
+def test_day_without_a_session_is_skipped_before_the_fetch(
+    day: date, reference: ReferenceData, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bus = FakeBus(reference.registry)
+    outcome = FetchOutcome(True, True, True, TRIES, FIXED_NS)
+    fetcher = ScriptedFetcher(FetchResult((), outcome))
+
+    result = run_day(reference, fetcher, bus, RunOptions(day=day, clock=FIXED_NS))
+
+    assert fetcher.calls == []
+    assert bus.requests == []
+    assert result.status is None and result.error is None
+    assert any(
+        item.get("event") == "day_skipped" and item.get("reason") == "no_session" for item in logs(capsys)
+    )
+
+
+class FailingPublisher:
+    async def send(
+        self,
+        kind: AlertKind,
+        contract: object,
+        trade_date: str | None,
+        detail: str,
+        at: int,
+    ) -> None:
+        raise RuntimeError("bus is down")
+
+
+def test_failed_alert_publish_keeps_the_store_error(
+    reference: ReferenceData, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bus = FakeBus(reference.registry)
+    fetcher = make_fetcher(reference, ())
+    bus.reply_with(StoreError(1, StoreErrorCode.STORAGE_FAILURE, "disk full"))
+    service = DayBackfill(
+        fetcher,
+        StoreClient(bus, reference.registry),
+        FailingPublisher(),  # type: ignore[arg-type]
+        reference,
+        lambda: FIXED_NS,
+    )
+
+    result = asyncio.run(service.run(contract_for(reference), DAY))
+
+    assert result.error is StoreErrorCode.STORAGE_FAILURE and result.status is None
+    assert any(item.get("event") == "alert_publish_failed" for item in logs(capsys))
+
+
 def test_force_is_passed_to_every_batch(reference: ReferenceData) -> None:
     bus = FakeBus(reference.registry)
     start, _end = session_bounds(reference)
     fetcher = make_fetcher(reference, bars_from(start, 3))
     bus.reply_with(write_result(), MarkFinalResult(1, DayStatus.FINAL))
 
-    result = run_day(reference, fetcher, bus, force=True)
+    result = run_day(reference, fetcher, bus, RunOptions(force=True))
     writes = [item for item in decode_requests(bus, reference.registry) if isinstance(item, WriteBars)]
 
     assert all(item.force for item in writes)

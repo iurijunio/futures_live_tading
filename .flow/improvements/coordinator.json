@@ -107,6 +107,16 @@
       ],
       "status": "promoted",
       "form": "check"
+    },
+    {
+      "id": "50eefc",
+      "kind": "suggest",
+      "text": "plan runs list several tasks per run, but a run allows one implement stage; task 004 needed its own run",
+      "count": 1,
+      "runs": [
+        "none"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
