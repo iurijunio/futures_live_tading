@@ -13,7 +13,8 @@ only choose which days to pass to it.
 
 Three runs, one implementer session each:
 1. `001-alert-contract`, then `002-service-base`.
-2. `003-day-backfill`, then `004-initial-load`.
+2. `007-service-kit` (added after run 1: one home for code services share), then
+   `003-day-backfill`, then `004-initial-load`.
 3. `005-daily-runs`, then `006-manual-command`.
 
 After run 3 the owner runs the service once against the real NT8 bridge and `bar_store` (AC18);
