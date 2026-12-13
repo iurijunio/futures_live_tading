@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE_GLOBS = ("packages/*/src/**/*.py", "services/*/src/**/*.py")
 PATTERNS = {
     "def log_event": re.compile(r"^\s*def log_event\b"),
-    "NS_PER_MINUTE =": re.compile(r"^NS_PER_MINUTE\s*="),
+    "NS_PER_MINUTE =": re.compile(r"^NS_PER_MINUTE(?:\s*:\s*int)?\s*="),
     "class MessageHeader": re.compile(r"^\s*class MessageHeader\b"),
 }
 
@@ -34,3 +34,11 @@ def test_each_shared_definition_exists_once() -> None:
     ]
 
     assert not failures, "\n".join(failures)
+
+
+def test_definition_pattern_matches_an_annotated_assignment() -> None:
+    pattern = PATTERNS["NS_PER_MINUTE ="]
+
+    assert pattern.search("NS_PER_MINUTE = 60_000_000_000")
+    assert pattern.search("NS_PER_MINUTE: int = 60_000_000_000")
+    assert not pattern.search("ns_per_minute = 60_000_000_000")

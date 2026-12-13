@@ -23,6 +23,7 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - history-backfill: own schedule + manual range command; refetch at two configured delays after each calendar group's close (mark final), no fixed clock time; retry short/empty/disconnected with backoff, never final; 5% guard refusal = log + NATS alert event, no auto force; halted day with no other holes is complete; reaches NT8 via bridge_client TCP; resumes from bar_store.status, no own state.
 - Each service that needs NT8 connects directly with bridge_client (AddOn allows 32 sessions); no gateway service unless NT8 must be network-isolated.
 - Code two services share goes to packages/service_kit (runtime helpers), contracts (formats) or domain (rules, constants); never a copy per service.
+- history-backfill: branch merges into main only at the end of the feature (owner, 2026-12-13)
 ## Lessons
 - Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.
 - Workers may not commit; the coordinator commits on the feature branch at close.

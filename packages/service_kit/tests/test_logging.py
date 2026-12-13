@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime
 
 import pytest
-from service_kit import logging as kit_logging
+import service_kit.logging
 from service_kit.logging import log_event
 
 TRIES = 3
@@ -20,7 +20,7 @@ def test_log_event_writes_one_compact_sorted_json_line(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(kit_logging, "datetime", FixedClock)
+    monkeypatch.setattr(service_kit.logging, "datetime", FixedClock)
 
     log_event("storage_started", generation=1, data_dir="data")
 

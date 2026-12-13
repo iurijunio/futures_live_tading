@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+
+from contracts.alerts import AlertKind
+from contracts.bar_store import (
+    MAX_BARS_PER_BATCH,
+    ContractKey,
+    FetchRecord,
+    MarkFinal,
+    StoreErrorCode,
+    WriteBars,
+)
+from contracts.bars import BarMessage
+from contracts.reference import ReferenceData
+from domain.bar_status import DayStatus
+from domain.calendar import HolidayTable, WeeklySchedule, expected_minutes, session_close
+from domain.expiry import Contract
+from service_kit.logging import log_event
+
+from history_backfill.fetch import DayFetcher, FetchResult
+from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError
+
+CALLER = "history_backfill"
+CONNECTION = "provider"
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True, slots=True)
+class DayResult:
+    """The store's final status, or the store error code that stopped the day."""
+
+    trade_date: date
+    status: DayStatus | None = None
+    error: StoreErrorCode | None = None
+
+
+class DayBackfill:
+    """Fetches one contract-day, writes its bars and marks it final when allowed."""
+
+    def __init__(
+        self,
+        fetcher: DayFetcher,
+        store: StoreClient,
+        alerts: AlertPublisher,
+        reference: ReferenceData,
+        clock: Callable[[], int],
+    ) -> None:
+        self.fetcher = fetcher
+        self.store = store
+        self.alerts = alerts
+        self.reference = reference
+        self.clock = clock
+
+    async def run(self, contract: Contract, trade_date: date, force: bool = False) -> DayResult:
+        schedule, holidays = self._calendar(contract)
+        session = expected_minutes(trade_date, schedule)
+        if not session:
+            return DayResult(trade_date)
+        start, end = _to_ns(session[0].start), _to_ns(session[-1].end)
+        result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
+        record = self._fetch_record(result, start, end)
+        day = trade_date.isoformat()
+        key = ContractKey(contract.symbol, contract.expiry)
+        close = session_close(trade_date, schedule, holidays)
+        try:
+            await self._write(key, day, result.bars, record, force)
+            reason = self._final_reason(result, close)
+            if reason is not None:
+                log_event(
+                    "day_not_final",
+                    contract=_fields(key),
+                    trade_date=day,
+                    reason=reason,
+                )
+                return DayResult(trade_date)
+            marked = await self.store.mark_final(MarkFinal(SCHEMA_VERSION, key, day, record))
+            log_event("day_final", contract=_fields(key), trade_date=day, status=marked.status.value)
+            return DayResult(trade_date, marked.status)
+        except StoreReplyError as exc:
+            await self._report_store_error(key, day, exc)
+            return DayResult(trade_date, error=exc.code)
+
+    def _calendar(self, contract: Contract) -> tuple[WeeklySchedule, HolidayTable]:
+        group = self.reference.registry.get(contract.symbol).calendar_group
+        return self.reference.calendar_groups[group], self.reference.holidays[group]
+
+    async def _write(
+        self,
+        key: ContractKey,
+        day: str,
+        bars: Sequence[BarMessage],
+        record: FetchRecord,
+        force: bool,
+    ) -> None:
+        for first in range(0, len(bars), MAX_BARS_PER_BATCH):
+            batch = list(bars[first : first + MAX_BARS_PER_BATCH])
+            await self.store.write(WriteBars(SCHEMA_VERSION, key, record, force, batch))
+        log_event("day_written", contract=_fields(key), trade_date=day, bars=len(bars))
+
+    def _final_reason(self, result: FetchResult, close: datetime | None) -> str | None:
+        if close is None:
+            return "no_session"
+        if self.clock() < _to_ns(close):
+            return "session_open"
+        if result.outcome.fetched_at < _to_ns(close):
+            return "fetch_before_close"
+        if not result.outcome.complete:
+            return "fetch_incomplete"
+        if not result.outcome.connected:
+            return "fetch_disconnected"
+        return None
+
+    async def _report_store_error(self, key: ContractKey, day: str, exc: StoreReplyError) -> None:
+        detail = f"{exc.code.value}: {exc.detail}"
+        kind = (
+            AlertKind.FINAL_DAY_GUARD if exc.code is StoreErrorCode.FINAL_DAY_GUARD else AlertKind.STORE_ERROR
+        )
+        log_event(
+            kind.value,
+            contract=_fields(key),
+            trade_date=day,
+            code=exc.code.value,
+            detail=detail,
+        )
+        await self.alerts.send(kind, key, day, detail, self.clock())
+
+    @staticmethod
+    def _fetch_record(result: FetchResult, start: int, end: int) -> FetchRecord:
+        outcome = result.outcome
+        return FetchRecord(
+            caller=CALLER,
+            requested_start=start,
+            requested_end=end,
+            connection=CONNECTION,
+            connected_before=outcome.connected_before,
+            connected_after=outcome.connected_after,
+            complete=outcome.complete,
+            fetched_at=outcome.fetched_at,
+        )
+
+
+def _fields(key: ContractKey) -> dict[str, str]:
+    return {"symbol": key.symbol, "expiry": key.expiry}
+
+
+def _to_ns(value: datetime) -> int:
+    return (value - EPOCH) // timedelta(microseconds=1) * 1_000

@@ -316,6 +316,16 @@
       ],
       "status": "promoted",
       "form": "check"
+    },
+    {
+      "id": "f219a0",
+      "kind": "suggest",
+      "text": "Add one public datetime-to-nanoseconds helper to `packages/domain/src/domain/bars.py` and switch `DayBackfill`, `services/history_backfill/tests/backfill_support.py`, `domain/batch_checks/checks.py` and `bar_store/status_report/reader.py` to it; the same conversion is now copied four times and `test_one_definition.py` guards only `NS_PER_MINUTE`, not the conversion.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run2"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

@@ -242,6 +242,16 @@
         "history-backfill-fixes"
       ],
       "status": "open"
+    },
+    {
+      "id": "132420",
+      "kind": "suggest",
+      "text": "Add a check (e.g. in packages/service_kit/tests/) that fails when a service uses an `AlertKind` value as a plain `log_event` name without publishing that alert; it would have caught the `day_not_final` reuse above and keeps log lines and the alert contract from drifting apart.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run2"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
