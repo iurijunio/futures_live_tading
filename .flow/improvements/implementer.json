@@ -270,6 +270,16 @@
         "bar-store-write"
       ],
       "status": "open"
+    },
+    {
+      "id": "666821",
+      "kind": "suggest",
+      "text": "Add `uv run pytest -m slow` to `checks` in .flow/config.json so the flow check also runs the slow benchmarks that CI now runs.",
+      "count": 1,
+      "runs": [
+        "test-gates"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

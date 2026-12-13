@@ -23,7 +23,8 @@ dev = ["pytest==9.2.0", "ruff==0.17.6"]
 [tool.pytest.ini_options]
 testpaths = ["packages", "services"]
 pythonpath = ["."]
-markers = ["slow: long-running benchmark kept in the default test run"]
+addopts = ["-m", "not slow"]
+markers = ["slow: long-running benchmark excluded from the default test run; run it with -m slow"]
 
 [tool.ruff]
 line-length = 110

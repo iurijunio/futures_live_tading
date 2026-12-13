@@ -153,53 +153,56 @@ def test_since_recovery_works_for_a_restarted_client() -> None:
     asyncio.run(scenario())
 
 
+def _fail_history_sends(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    attempts: list[int] = []
+    original_send = Connection.send
+
+    async def failing_send(self: Connection, message: BridgeMessage) -> None:
+        if isinstance(message, HistoryRequest):
+            attempts.append(1)
+            raise ConnectionResetError("peer reset")
+        await original_send(self, message)
+
+    monkeypatch.setattr(Connection, "send", failing_send)
+    return attempts
+
+
+async def _send_failure_scenario(attempts: list[int]) -> None:
+    bridge = FakeBridge(FakeConfig())
+    port = await bridge.start()
+    client = BridgeClient(
+        client_config(
+            port,
+            clock=lambda: END_NS,
+            recovery_retries=1,
+            recovery_retry_delay=0,
+        )
+    )
+    try:
+        await client.connect()
+        await client.subscribe(SYMBOL, EXPIRY, since=START_NS)
+        await wait_until(lambda: len(attempts) >= RETRY_ATTEMPTS)
+        events = await events_until(client, lambda items: any(isinstance(item, GapEvent) for item in items))
+        gap = next(item for item in events if isinstance(item, GapEvent))
+        assert (gap.start, gap.end) == (START_NS, END_NS)
+        subscription = client._live.subscriptions.get(SYMBOL, EXPIRY)
+        assert subscription is not None and subscription.recovering is False
+
+        await bridge.connections[-1].send(make_live_bar(START_NS + 3 * MINUTE_NS))
+        delivered = await events_until(
+            client, lambda items: any(isinstance(item, BarEvent) for item in items)
+        )
+        bar = next(item for item in delivered if isinstance(item, BarEvent))
+        assert bar.bar.ts == START_NS + 3 * MINUTE_NS
+    finally:
+        await client.close()
+        await bridge.stop()
+
+
 def test_send_failure_during_recovery_reports_gap_and_keeps_live_flowing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def scenario() -> None:
-        attempts: list[int] = []
-        original_send = Connection.send
-
-        async def failing_send(self: Connection, message: BridgeMessage) -> None:
-            if isinstance(message, HistoryRequest):
-                attempts.append(1)
-                raise ConnectionResetError("peer reset")
-            await original_send(self, message)
-
-        bridge = FakeBridge(FakeConfig())
-        port = await bridge.start()
-        client = BridgeClient(
-            client_config(
-                port,
-                clock=lambda: END_NS,
-                recovery_retries=1,
-                recovery_retry_delay=0,
-            )
-        )
-        monkeypatch.setattr(Connection, "send", failing_send)
-        try:
-            await client.connect()
-            await client.subscribe(SYMBOL, EXPIRY, since=START_NS)
-            await wait_until(lambda: len(attempts) >= RETRY_ATTEMPTS)
-            events = await events_until(
-                client, lambda items: any(isinstance(item, GapEvent) for item in items)
-            )
-            gap = next(item for item in events if isinstance(item, GapEvent))
-            assert (gap.start, gap.end) == (START_NS, END_NS)
-            subscription = client._live.subscriptions.get(SYMBOL, EXPIRY)
-            assert subscription is not None and subscription.recovering is False
-
-            await bridge.connections[-1].send(make_live_bar(START_NS + 3 * MINUTE_NS))
-            delivered = await events_until(
-                client, lambda items: any(isinstance(item, BarEvent) for item in items)
-            )
-            bar = next(item for item in delivered if isinstance(item, BarEvent))
-            assert bar.bar.ts == START_NS + 3 * MINUTE_NS
-        finally:
-            await client.close()
-            await bridge.stop()
-
-    asyncio.run(scenario())
+    asyncio.run(_send_failure_scenario(_fail_history_sends(monkeypatch)))
 
 
 def test_live_only_drop_fetches_bars_from_the_subscription_time() -> None:
