@@ -7,6 +7,8 @@ import { COLUMN, setColumn } from "./board.mjs";
 import { writeCurrentRun } from "./current-run.mjs";
 import { createFeatureWorktree, harnessAdvice, missingHarness, removeFeatureWorktree } from "./feature-worktree.mjs";
 import { createRun } from "./new-run.mjs";
+import { BASE_BRANCH_CANDIDATES } from "./branches.mjs";
+import { pruneRuns } from "./prune.mjs";
 import { DOCS_DIR } from "../docs/layout.mjs";
 import { runDir, runTempDir } from "./paths.mjs";
 import { readState, withBranch, withWorktree, writeState } from "./state.mjs";
@@ -37,7 +39,17 @@ function beginInFolder(root, id, kind) {
   const branch = run("git", ["branch", "--show-current"], { cwd: root }).stdout?.trim() ?? "";
   if (branch) writeState(root, id, withBranch(readState(root, id), branch));
   const where = branch ? `on branch ${branch}` : "no git branch";
-  return `run ${id} (${kind}) created in the project folder, ${where}; temp: ${runTempDir(id)}`;
+  const advice = BASE_BRANCH_CANDIDATES.includes(branch) ? `warning: the project folder is on ${branch}; suggest a feature branch to the user before starting` : "";
+  return [`run ${id} (${kind}) created in the project folder, ${where}; temp: ${runTempDir(id)}`, advice].filter(Boolean).join("\n");
+}
+
+/** An optional step: a failure is shown, not thrown. */
+function pruned(root, id) {
+  try {
+    return pruneRuns(root, id);
+  } catch (error) {
+    return `old runs not removed: ${error.code ?? "unknown error"}`;
+  }
 }
 
 function beginInWorktree(root, id, config) {
@@ -57,5 +69,6 @@ export function beginRun(root, id, kind, config, { worktree = false } = {}) {
   if (worktree && kind === "bugfix") throw new Error("a bugfix runs in the project folder; --worktree is for features");
   if (worktree && uncommittedDocs(root)) throw new Error("docs/ has uncommitted changes; commit the spec, plan and tasks first (the worktree starts from the last local commit)");
   const effective = createRun(root, id, kind);
-  return worktree ? beginInWorktree(root, id, config) : beginInFolder(root, id, effective);
+  const line = worktree ? beginInWorktree(root, id, config) : beginInFolder(root, id, effective);
+  return [line, pruned(root, id)].filter(Boolean).join("\n");
 }

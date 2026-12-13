@@ -30,4 +30,7 @@ export const withWorktree = (state, { path, selector }) => ({ ...state, worktree
 /** The branch the project folder was on when a run without worktree began. */
 export const withBranch = (state, branch) => ({ ...state, branch });
 
+/** Every worker tab of the run was released. */
+export const withReleased = (state) => ({ ...state, releasedAt: Date.now() });
+
 export const withClosed = (state) => (state.closedAt ? state : { ...state, closedAt: Date.now() });

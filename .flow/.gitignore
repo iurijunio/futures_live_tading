@@ -1,5 +1,4 @@
-runs/*/state.json
+runs/
 current-run.json
 bugfix-session.json
 handoff.md
-runs/*/*-spec.md

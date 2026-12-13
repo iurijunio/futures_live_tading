@@ -6,7 +6,7 @@ import { COLUMN, setColumn } from "./board.mjs";
 import { runTempDir } from "./paths.mjs";
 import { releasesStanding } from "./sessions.mjs";
 import { clearStandingSession, readStandingDispatch } from "./standing-session.mjs";
-import { readState, withClosed, writeState } from "./state.mjs";
+import { readState, withClosed, withReleased, writeState } from "./state.mjs";
 import { leftovers } from "./tempwatch.mjs";
 
 /** Removes the run's own temp folder and lists what else appeared in the system temp folder. */
@@ -44,6 +44,7 @@ export function releaseRun(root, id) {
     if (result.ok) released.push(dispatchId);
     return result.ok ? `released ${dispatchId}` : `FAILED ${dispatchId}: ${tail(result.output, 2)}`;
   });
+  if (released.length === ids.length) writeState(root, id, withReleased(state));
   if (releasesStanding(readStandingDispatch(root), released)) clearStandingSession(root);
   return lines.join("\n") || "no workers in this run";
 }

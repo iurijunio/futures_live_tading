@@ -8,7 +8,7 @@ const git = (cwd, ...args) => {
   const result = run("git", args, { cwd });
   return result.ok ? result.stdout : null;
 };
-const BASE_BRANCH_CANDIDATES = ["main", "master"];
+export const BASE_BRANCH_CANDIDATES = ["main", "master"];
 // In the project folder the run's own files under .flow are expected to be uncommitted.
 const WITHOUT_RUN_FILES = ["--", ".", `:(exclude)${FLOW_DIR}`];
 const lines = (text) => (text ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
