@@ -1,0 +1,1 @@
+{"type":"backfill_alert","schema_version":1,"kind":"store_error","contract":{"symbol":"MNQ","expiry":"2027-03"},"trade_date":"2026-04-20","detail":"store error final_day_guard on 2026-04-20","at":1776698400000000000}

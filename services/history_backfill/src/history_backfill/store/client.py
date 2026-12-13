@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Protocol, cast
+
+import msgspec
+from contracts.bar_store import (
+    MarkFinal,
+    MarkFinalResult,
+    StatusDay,
+    StatusReport,
+    StatusReportResult,
+    StoreError,
+    StoreMessage,
+    WriteBars,
+    WriteResult,
+    decode_message,
+    encode_message,
+)
+from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
+from domain.registry import Registry
+
+from history_backfill.store.errors import StoreReplyError, UnexpectedReplyError
+
+
+class Bus(Protocol):
+    async def request(self, subject: str, payload: bytes) -> bytes: ...
+
+
+class StoreClient:
+    """Encodes requests with `contracts` and follows status paging to the last day."""
+
+    def __init__(self, bus: Bus, registry: Registry) -> None:
+        self.bus = bus
+        self.registry = registry
+
+    async def write(self, message: WriteBars) -> WriteResult:
+        return await self._request(BAR_STORE_WRITE, message, WriteResult)
+
+    async def mark_final(self, message: MarkFinal) -> MarkFinalResult:
+        return await self._request(BAR_STORE_MARK_FINAL, message, MarkFinalResult)
+
+    async def status(self, message: StatusReport) -> StatusReportResult:
+        first = date.fromisoformat(message.first_trade_date)
+        last = date.fromisoformat(message.last_trade_date)
+        days: list[StatusDay] = []
+        current = first
+        while current <= last:
+            page = await self._page(message, current)
+            if not page.days:
+                current += timedelta(days=1)
+                continue
+            days.extend(page.days)
+            current = date.fromisoformat(page.days[-1].trade_date) + timedelta(days=1)
+        return StatusReportResult(schema_version=1, days=days)
+
+    async def _page(self, message: StatusReport, first: date) -> StatusReportResult:
+        request = msgspec.structs.replace(message, first_trade_date=first.isoformat())
+        return await self._request(BAR_STORE_STATUS, request, StatusReportResult)
+
+    async def _request[T: StoreMessage](
+        self,
+        subject: str,
+        message: StoreMessage,
+        expected: type[T],
+    ) -> T:
+        payload = await self.bus.request(subject, encode_message(message, self.registry))
+        reply = decode_message(payload, self.registry)
+        reply_type = type(reply).__struct_config__.tag
+        if isinstance(reply, StoreError):
+            raise StoreReplyError(reply.code, reply.detail)
+        if not isinstance(reply, expected):
+            raise UnexpectedReplyError(subject, reply_type)
+        return cast(T, reply)

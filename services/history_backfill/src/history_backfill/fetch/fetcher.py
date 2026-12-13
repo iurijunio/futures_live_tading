@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
+
+from bridge_client import BridgeClient, BridgeClientError
+from bridge_client.events import BridgeErrorEvent, BridgeEvent, FeedStatusEvent
+from contracts.bars import BarMessage
+from contracts.bridge import BridgeErrorCode
+from domain.batch_checks.models import NS_PER_MINUTE
+
+from history_backfill.config import RetryConfig
+from history_backfill.fetch.models import FetchOutcome, FetchResult
+
+
+def _is_connected(events: Sequence[BridgeEvent]) -> bool:
+    return not any(
+        (isinstance(item, BridgeErrorEvent) and item.code is BridgeErrorCode.DATA_DISCONNECTED)
+        or (isinstance(item, FeedStatusEvent) and not item.status.connected)
+        for item in events
+    )
+
+
+def _is_short(bars: Sequence[BarMessage], start: int, end: int) -> bool:
+    return bool(bars) and (bars[0].ts > start or bars[-1].ts + NS_PER_MINUTE < end)
+
+
+class DayFetcher:
+    """Fetches one range, retrying with growing waits before giving up."""
+
+    def __init__(
+        self,
+        client: BridgeClient,
+        clock: Callable[[], int],
+        sleep: Callable[[float], Awaitable[None]],
+        retry: RetryConfig,
+    ) -> None:
+        self.client = client
+        self.clock = clock
+        self.sleep = sleep
+        self.retry = retry
+
+    async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        result = FetchResult((), FetchOutcome(False, False, False, 0, self.clock()))
+        wait = self.retry.first_wait
+        for attempt in range(1, self.retry.tries + 1):
+            if attempt > 1:
+                await self.sleep(wait)
+                wait *= self.retry.factor
+            result = await self._attempt(symbol, expiry, start, end, attempt)
+            if self._settled(result, start, end):
+                return result
+        return result
+
+    async def _attempt(
+        self,
+        symbol: str,
+        expiry: str,
+        start: int,
+        end: int,
+        attempt: int,
+    ) -> FetchResult:
+        connected_before = _is_connected(self._drain_events())
+        bars: tuple[BarMessage, ...] = ()
+        complete = False
+        try:
+            bars = await self.client.history(symbol, expiry, start, end)
+            complete = True
+        except BridgeClientError:
+            connected_before = False
+        connected_after = _is_connected(self._drain_events()) and complete
+        outcome = FetchOutcome(
+            complete=complete,
+            connected_before=connected_before,
+            connected_after=connected_after,
+            tries=attempt,
+            fetched_at=self.clock(),
+        )
+        return FetchResult(bars, outcome)
+
+    def _drain_events(self) -> list[BridgeEvent]:
+        events: list[BridgeEvent] = []
+        while True:
+            try:
+                events.append(self.client.events.get_nowait())
+            except asyncio.QueueEmpty:
+                return events
+
+    @staticmethod
+    def _settled(result: FetchResult, start: int, end: int) -> bool:
+        outcome = result.outcome
+        return (
+            outcome.complete
+            and outcome.connected
+            and bool(result.bars)
+            and not _is_short(result.bars, start, end)
+        )

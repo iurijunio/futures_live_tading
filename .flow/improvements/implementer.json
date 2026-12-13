@@ -280,6 +280,26 @@
         "test-gates"
       ],
       "status": "open"
+    },
+    {
+      "id": "3dd5ce",
+      "kind": "suggest",
+      "text": "Add `scripts/check` running the four root commands through `%APPDATA%/Python/Python313/Scripts/uv.exe`, since `uv` is not on PATH on the owner's machine and the same four commands are repeated every run.",
+      "count": 1,
+      "runs": [
+        "history-backfill-r1"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "9245b2",
+      "kind": "suggest",
+      "text": "Make the personal-data check exempt reviewer reports under `.flow/runs/`, or have the reviewer write temp paths as `<temp>/flow-<run>`: the current rule blocks a fix run for a file the implementer is forbidden to edit.",
+      "count": 1,
+      "runs": [
+        "history-backfill-r1"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

@@ -3,7 +3,16 @@ from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
-from domain.calendar import WeeklySchedule, expected_minutes, trading_day
+from domain.calendar import (
+    CalendarStatus,
+    HolidayKind,
+    HolidayRow,
+    HolidayTable,
+    WeeklySchedule,
+    expected_minutes,
+    session_close,
+    trading_day,
+)
 
 NEW_YORK = ZoneInfo("America/New_York")
 EXPECTED_MINUTES = 1380
@@ -151,3 +160,62 @@ def test_expected_minutes_subtracts_an_in_session_break(schedule: WeeklySchedule
 def test_naive_timestamp_is_rejected(schedule: WeeklySchedule) -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         trading_day(datetime(2026, 1, 5, 15, 0), schedule)
+
+
+def holiday_table(day: date, kind: HolidayKind) -> HolidayTable:
+    return HolidayTable(
+        group="equity_index",
+        complete_years=frozenset({day.year}),
+        rows={day: HolidayRow(day, kind, "test")},
+    )
+
+
+@pytest.fixture
+def ordinary_holidays() -> HolidayTable:
+    return HolidayTable(group="equity_index", complete_years=frozenset({2026}), rows={})
+
+
+def test_session_close_on_a_normal_day(
+    schedule: WeeklySchedule,
+    ordinary_holidays: HolidayTable,
+) -> None:
+    assert session_close(date(2026, 1, 5), schedule, ordinary_holidays) == utc_at(2026, 1, 5, 17)
+
+
+def test_session_close_on_a_holiday_closed_row(schedule: WeeklySchedule) -> None:
+    day = date(2025, 12, 25)
+    table = holiday_table(day, HolidayKind.HOLIDAY_CLOSED)
+
+    assert table.day_kind(day) is CalendarStatus.HOLIDAY_CLOSED
+    assert session_close(day, schedule, table) is None
+
+
+def test_session_close_on_an_early_close_row(schedule: WeeklySchedule) -> None:
+    day = date(2025, 11, 28)
+    table = holiday_table(day, HolidayKind.EARLY_CLOSE)
+
+    assert table.day_kind(day) is CalendarStatus.EARLY_CLOSE
+    assert session_close(day, schedule, table) == utc_at(2025, 11, 28, 17)
+
+
+def test_session_close_without_a_session(
+    schedule: WeeklySchedule,
+    ordinary_holidays: HolidayTable,
+) -> None:
+    assert session_close(date(2026, 1, 3), schedule, ordinary_holidays) is None
+
+
+@pytest.mark.parametrize(
+    ("trade_date", "close_utc"),
+    [
+        (date(2026, 3, 9), datetime(2026, 3, 9, 21, tzinfo=UTC)),
+        (date(2026, 11, 2), datetime(2026, 11, 2, 22, tzinfo=UTC)),
+    ],
+)
+def test_session_close_follows_dst(
+    trade_date: date,
+    close_utc: datetime,
+    schedule: WeeklySchedule,
+    ordinary_holidays: HolidayTable,
+) -> None:
+    assert session_close(trade_date, schedule, ordinary_holidays) == close_utc
