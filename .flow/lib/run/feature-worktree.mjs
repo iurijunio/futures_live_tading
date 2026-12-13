@@ -1,5 +1,5 @@
-// A feature runs on its own branch, in the project folder or, on request, in its own Orca worktree.
-// Both are created once, when the run begins.
+// On request a feature runs in its own Orca worktree and branch, created once, when the run begins.
+// Without it the run works in the project folder, on whatever branch it is on.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { markerOf } from "../adapters/index.mjs";
@@ -24,30 +24,9 @@ export function baseArgs(root) {
 export const FEATURE_BRANCH_PREFIX = "feature/";
 export const featureBranch = (id) => `${FEATURE_BRANCH_PREFIX}${id}`;
 export const FEATURE_BRANCH_PATTERN = `${FEATURE_BRANCH_PREFIX}*`;
-const laterRunOf = (id) => id.replace(/-r\d+$/, "");
-
-/** A later run of the same feature is named `<feature>-r<N>` and stays on the feature's branch. */
-export function continuesFeature(branch, id) {
-  if (!branch.startsWith(FEATURE_BRANCH_PREFIX)) return false;
-  return branch === featureBranch(id) || branch === featureBranch(laterRunOf(id));
-}
-
 export const worktreeSelector = (path) => `path:${path}`;
 export const removeWorktreeArgs = (selector, { force = false } = {}) => ["worktree", "rm", "--worktree", selector, ...(force ? ["--force"] : []), "--delete-branch"];
 export const removeWorktreeCommand = (selector, options) => `orca ${removeWorktreeArgs(selector, options).join(" ")}`;
-
-/** Stays on the feature's branch or switches the project folder to a new one. Returns { branch, from }. */
-export function startFeatureBranch(root, id) {
-  const current = run("git", ["branch", "--show-current"], { cwd: root }).stdout?.trim() ?? "";
-  if (continuesFeature(current, id)) return { branch: current, from: current };
-  const own = featureBranch(laterRunOf(id));
-  const exists = run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${own}`], { cwd: root }).ok;
-  const branch = exists ? own : featureBranch(id);
-  if (current.startsWith(FEATURE_BRANCH_PREFIX)) throw new Error(`the project folder is on ${current}; switch to the base branch first, so ${branch} does not start on top of it`);
-  const result = run("git", exists ? ["switch", branch] : ["switch", "-c", branch], { cwd: root });
-  if (!result.ok) throw new Error(`could not create ${branch}: ${tail(result.output, 2)}`);
-  return { branch, from: current || "a detached HEAD" };
-}
 
 /** Returns { path, selector } of the new worktree. */
 export function createFeatureWorktree(root, id) {

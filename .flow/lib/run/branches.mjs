@@ -2,7 +2,7 @@
 // Reports only. Merge, removal and push are done by the user's decision.
 import { run } from "../proc.mjs";
 import { FLOW_DIR } from "./paths.mjs";
-import { FEATURE_BRANCH_PATTERN, FEATURE_BRANCH_PREFIX, continuesFeature, removeWorktreeCommand, worktreeSelector } from "./feature-worktree.mjs";
+import { FEATURE_BRANCH_PATTERN, FEATURE_BRANCH_PREFIX, featureBranch, removeWorktreeCommand, worktreeSelector } from "./feature-worktree.mjs";
 
 const git = (cwd, ...args) => {
   const result = run("git", args, { cwd });
@@ -63,7 +63,7 @@ const baseLine = ({ base, current, unpushed }) =>
   `base: ${base}${current && current !== base ? ` (the project folder is on ${current})` : ""}${unpushed ? `, ${unpushed} commit(s) not pushed (push only if the user asks)` : ""}`;
 
 function featureLine(feature, base, runId) {
-  const mark = runId && continuesFeature(feature.name, runId) ? " (this run)" : "";
+  const mark = runId && feature.name === featureBranch(runId) ? " (this run)" : "";
   return `- ${feature.name}${mark}: ${nextStep(feature, base)}`;
 }
 

@@ -27,7 +27,7 @@ export function recordStage(state, { stage, started, dispatchId }) {
 
 export const withWorktree = (state, { path, selector }) => ({ ...state, worktree: { path, selector } });
 
-/** The branch of a feature run made in the project folder. */
+/** The branch the project folder was on when a run without worktree began. */
 export const withBranch = (state, branch) => ({ ...state, branch });
 
 export const withClosed = (state) => (state.closedAt ? state : { ...state, closedAt: Date.now() });
