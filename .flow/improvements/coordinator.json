@@ -8,7 +8,8 @@
       "runs": [
         "project-skeleton"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "9b8ca2",
@@ -18,7 +19,8 @@
       "runs": [
         "project-skeleton"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "rule"
     },
     {
       "id": "cb9619",
@@ -38,7 +40,8 @@
       "runs": [
         "nt-bridge-addon"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "747818",
@@ -58,7 +61,8 @@
       "runs": [
         "bar-store-rules"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "00ec7d",
@@ -68,7 +72,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "abb9de",
@@ -78,7 +83,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "rejected",
+      "form": null
     },
     {
       "id": "902dcd",
@@ -88,7 +94,8 @@
       "runs": [
         "none"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "9fac96",
@@ -98,7 +105,8 @@
       "runs": [
         "history-backfill-fixes"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     }
   ],
   "version": 1

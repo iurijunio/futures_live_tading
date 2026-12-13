@@ -1,17 +1,34 @@
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { run, tail } from "../proc.mjs";
+import { readReport } from "../report/report.mjs";
 import { clearCurrentRun, readCurrentRun } from "./current-run.mjs";
 import { COLUMN, setColumn } from "./board.mjs";
-import { runTempDir } from "./paths.mjs";
+import { reportPath, runTempDir } from "./paths.mjs";
 import { releasesStanding } from "./sessions.mjs";
 import { clearStandingSession, readStandingDispatch } from "./standing-session.mjs";
 import { readState, withClosed, withReleased, writeState } from "./state.mjs";
 import { leftovers } from "./tempwatch.mjs";
 
+/** Stages whose report says pass without showing what was run. An unreadable report does not block the close. */
+function unverifiedStages(root, id, stages) {
+  return [...new Set(stages.map((entry) => entry.stage))].filter((stage) => {
+    const path = reportPath(root, id, stage);
+    if (!existsSync(path)) return false;
+    try {
+      const { verdict, evidence } = readReport(path);
+      return verdict === "pass" && !evidence;
+    } catch {
+      return false; // swallow: a malformed report is shown by `report`, and the run must stay closable
+    }
+  });
+}
+
 /** Removes the run's own temp folder and lists what else appeared in the system temp folder. */
-export function closeRun(root, id) {
+export function closeRun(root, id, { userApproved = false } = {}) {
   const state = readState(root, id);
+  const unverified = userApproved ? [] : unverifiedStages(root, id, state.stages);
+  if (unverified.length) throw new Error(`not closed: pass without EVIDENCE in ${unverified.join(", ")}; tell the user and ask. Only after they accept it: close ${id} --user-approved`);
   const strays = leftovers(state, id);
   rmSync(runTempDir(id), { recursive: true, force: true });
   writeState(root, id, withClosed(state)); // the end of the run's token window

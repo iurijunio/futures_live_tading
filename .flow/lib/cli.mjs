@@ -80,7 +80,7 @@ const COMMANDS = {
     return problems.length ? fail(problems.join("\n") + shown) : `check ok${shown}`;
   }],
   workers: [1, ([id]) => workersOfRun(root, id)],
-  close: [1, ([id]) => [closeRun(root, id), writeHandoff(root, id), checksNotice(), branchesReport(root, id)].filter(Boolean).join("\n")],
+  close: [1, ([id], flags) => [closeRun(root, id, { userApproved: flags["user-approved"] }), writeHandoff(root, id), checksNotice(), branchesReport(root, id)].filter(Boolean).join("\n")],
   branches: [0, ([id]) => branchesReport(root, id)],
   memory: [0, () => memoryStatus(root)],
   remember: [2, ([kind, ...words]) => `added ${remember(root, kind, words.join(" "))}`],

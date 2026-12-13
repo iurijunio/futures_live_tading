@@ -18,7 +18,8 @@
       "runs": [
         "skeleton-minors"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "8df9f8",
@@ -98,7 +99,8 @@
       "runs": [
         "bar-store-reference"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "fdf3d8",
@@ -188,7 +190,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "rejected",
+      "form": null
     },
     {
       "id": "a49af9",

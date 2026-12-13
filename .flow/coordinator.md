@@ -83,5 +83,6 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
   `.flow/skills/curate-memory.md` (`docs/memory.md`, at most 40 lines).
 - Only you read and write `docs/memory.md`; workers never see it.
 - A report with `VERDICT: pass` and no `EVIDENCE` is not verified: tell the user and ask what to do.
+  `close` refuses it, and nothing is committed before it closes; `--user-approved` only after they accept.
 - Save a decision when it is made: `node .flow/lib/cli.mjs remember <decision|lesson> <line>`. Note a harness fault
   when it happens: `node .flow/lib/cli.mjs note coordinator <suggest|error|tokens> <one line>`.

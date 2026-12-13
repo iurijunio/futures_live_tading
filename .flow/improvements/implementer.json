@@ -48,7 +48,8 @@
       "runs": [
         "nt-bridge-client"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "3f66df",
@@ -88,7 +89,8 @@
       "runs": [
         "nt-bridge-addon"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "91cfdb",
@@ -108,7 +110,8 @@
       "runs": [
         "bar-store-reference"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "ab3039",
@@ -128,7 +131,8 @@
       "runs": [
         "bar-store-reference"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "41ddc5",
@@ -148,7 +152,8 @@
       "runs": [
         "bar-store-registry"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "f8cbaf",
@@ -159,7 +164,8 @@
         "bar-store-rules",
         "bar-store-status"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "936b38",
@@ -169,7 +175,8 @@
       "runs": [
         "bar-store-rules"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "74879f",
@@ -189,7 +196,8 @@
       "runs": [
         "bar-store-rules"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "f1dbb6",
@@ -199,7 +207,8 @@
       "runs": [
         "bar-store-status"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "1d49d0",
@@ -219,7 +228,8 @@
       "runs": [
         "bar-store-status"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "0e98a9",
@@ -229,7 +239,8 @@
       "runs": [
         "bar-store-contracts"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "4c370c",
@@ -239,7 +250,8 @@
       "runs": [
         "bar-store-engine"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "617ae9",
@@ -249,7 +261,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "f3d185",
@@ -259,7 +272,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "8d1e96",
@@ -269,7 +283,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "rejected",
+      "form": null
     },
     {
       "id": "666821",
@@ -299,7 +314,8 @@
       "runs": [
         "history-backfill-r1"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     }
   ],
   "version": 1

@@ -12,6 +12,18 @@ MINOR:
 SUGGEST:
 - <only if you saw a real problem, or a way to save tokens: the automation, rule or script to add; else none>`;
 
+/** The first line of real content after `EVIDENCE:`, on the same line or below it, or null. */
+function evidenceOf(text) {
+  const after = /^EVIDENCE:(.*(?:\r?\n[\s\S]*)?)$/im.exec(text)?.[1];
+  if (after === undefined) return null;
+  for (const line of after.split(/\r?\n/).map((entry) => entry.trim())) {
+    if (SECTIONS.includes(line.toUpperCase().replace(/:$/, "")) && line.endsWith(":")) return null;
+    if (line.startsWith("<")) return null; // the unfilled placeholder is no evidence
+    if (line && !line.startsWith("```") && !/^-?\s*none\.?$/i.test(line)) return line;
+  }
+  return null;
+}
+
 export function parseReport(text) {
   const verdict = /^VERDICT:\s*(pass|fail)\s*$/im.exec(text)?.[1].toLowerCase();
   if (!verdict) throw new Error("report has no `VERDICT: pass|fail` line");
@@ -22,8 +34,7 @@ export function parseReport(text) {
     if (header) current = header;
     else if (current && line.startsWith("- ") && !/^-\s*"?none\.?"?\s*$/i.test(line)) lists[current].push(line.slice(2));
   }
-  const found = /^EVIDENCE:[ \t]*(\S.*)$/im.exec(text)?.[1] ?? null;
-  const evidence = found?.startsWith("<") ? null : found; // the unfilled placeholder is no evidence
+  const evidence = evidenceOf(text);
   return { verdict, evidence, blocking: lists.BLOCKING, minor: lists.MINOR, suggest: lists.SUGGEST };
 }
 
