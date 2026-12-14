@@ -51,6 +51,7 @@ class ScheduleConfig:
 
 @dataclass(frozen=True, slots=True)
 class LoadConfig:
+    max_bridge_failures: int
     earliest: Mapping[str, date] = field(default_factory=dict)
 
 
@@ -99,11 +100,20 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
             ),
             second_delay=timedelta(hours=schedule.get("second_delay_hours", DEFAULT_SECOND_HOURS)),
         ),
-        load=LoadConfig(earliest=_earliest(path, raw.get("load", {}))),
+        load=_load(path, raw.get("load", {})),
         token=os.environ.get(TOKEN_ENV, ""),
     )
     _validate(path, config)
     return config
+
+
+def _load(path: Path, raw: Mapping[str, Any]) -> LoadConfig:
+    if "max_bridge_failures" not in raw:
+        raise ValueError(f"{path}: load.max_bridge_failures is required")
+    limit = raw["max_bridge_failures"]
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        raise ValueError(f"{path}: load.max_bridge_failures must be a whole number of at least 1")
+    return LoadConfig(max_bridge_failures=limit, earliest=_earliest(path, raw))
 
 
 def _earliest(path: Path, raw: Mapping[str, Any]) -> Mapping[str, date]:

@@ -19,5 +19,9 @@ tries = 3
 after_close_delay_minutes = 30
 second_delay_hours = 15
 
+[load]
+# The initial load stops after this many bridge requests in a row fail, and alerts bridge_unreachable.
+max_bridge_failures = 3
+
 # One earliest trade date per symbol, e.g. SYMBOL = 2020-01-01.
 [load.earliest]

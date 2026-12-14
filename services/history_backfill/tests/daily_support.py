@@ -252,6 +252,9 @@ tries = 3
 after_close_delay_minutes = 30
 second_delay_hours = 15
 
+[load]
+max_bridge_failures = 3
+
 [load.earliest]
 """
         + floors,

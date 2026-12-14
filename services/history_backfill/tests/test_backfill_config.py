@@ -21,8 +21,11 @@ CUSTOM_PORT = 1234
 CUSTOM_TIMEOUT = 1.5
 CUSTOM_TRIES = 4
 CUSTOM_MINUTES = 10
+CUSTOM_FAILURES = 2
 CUSTOM_SECONDS = CUSTOM_MINUTES * 60
 VALID_STORE = '[store]\nnats_url = "nats://127.0.0.1:4222"'
+REPO_BRIDGE_FAILURES = 3
+VALID_LOAD = "[load]\nmax_bridge_failures = 3\n"
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +48,7 @@ def test_defaults_come_from_the_service_file() -> None:
     )
     assert config.schedule.after_close_delay.total_seconds() == DEFAULT_AFTER_CLOSE_MINUTES * 60
     assert config.schedule.second_delay.total_seconds() == DEFAULT_SECOND_HOURS * 3600
+    assert config.load.max_bridge_failures == REPO_BRIDGE_FAILURES
     assert config.load.earliest == {}
     assert config.token == "test-token"
 
@@ -57,7 +61,7 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
         f"request_timeout = {CUSTOM_TIMEOUT}\n"
         f"[retry]\nfirst_wait = 0.25\nfactor = 3.0\ntries = {CUSTOM_TRIES}\n"
         f"[schedule]\nafter_close_delay_minutes = {CUSTOM_MINUTES}\nsecond_delay_hours = 2\n"
-        "[load.earliest]\nZZZZ = 2020-01-01\n",
+        f"[load]\nmax_bridge_failures = {CUSTOM_FAILURES}\n[load.earliest]\nZZZZ = 2020-01-01\n",
         encoding="utf-8",
     )
 
@@ -90,7 +94,7 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
 def test_invalid_value_names_its_key(key: str, text: str, tmp_path: Path) -> None:
     path = tmp_path / "history_backfill.toml"
     valid_store = "" if key == "store.nats_url" else f"{VALID_STORE}\n"
-    path.write_text(valid_store + text, encoding="utf-8")
+    path.write_text(valid_store + text + VALID_LOAD, encoding="utf-8")
 
     with pytest.raises(ValueError, match=key.replace(".", r"\.")):
         load_config(path)
@@ -120,3 +124,20 @@ def test_missing_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError, match=TOKEN_ENV):
         load_config()
+
+
+def test_max_bridge_failures_is_required(tmp_path: Path) -> None:
+    path = tmp_path / "history_backfill.toml"
+    path.write_text(f"{VALID_STORE}\n[load.earliest]\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"load\.max_bridge_failures is required"):
+        load_config(path)
+
+
+@pytest.mark.parametrize("value", ["0", "2.5", '"three"', "true"])
+def test_max_bridge_failures_must_be_a_whole_number(value: str, tmp_path: Path) -> None:
+    path = tmp_path / "history_backfill.toml"
+    path.write_text(f"{VALID_STORE}\n[load]\nmax_bridge_failures = {value}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"load\.max_bridge_failures must be"):
+        load_config(path)

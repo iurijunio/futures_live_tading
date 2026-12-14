@@ -8,8 +8,10 @@ from bridge_client import FakeConfig
 from contracts.reference import ReferenceData
 from domain.bar_status import DayStatus
 from domain.bars import to_ns
+from domain.calendar import CalendarStatus
 from domain.expiry import Contract
 from domain_bus import (
+    calendar_of,
     contract_for,
     requested_expiries,
     run_domain_load,
@@ -62,6 +64,11 @@ def test_unverified_last_day_does_not_keep_an_empty_contract_walking(tmp_path: P
     empty = contract_for(reference, TEST_SYMBOL, EMPTY_EXPIRY)
     days = trading_days(reference, empty)
     assert bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, days[-1]) is DayStatus.UNVERIFIED_CALENDAR
+    # Good Friday 2025 is the expiry day: a closed day that the unverified last-day rule still leaves pending.
+    expiry_day = empty.last_minute.date()
+    _, holidays = calendar_of(reference, TEST_SYMBOL)
+    assert holidays.day_kind(expiry_day) is CalendarStatus.HOLIDAY_CLOSED
+    assert bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, expiry_day) is DayStatus.UNVERIFIED_CALENDAR
     assert bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, days[len(days) // 2]) is DayStatus.FINAL_NO_DATA
 
 

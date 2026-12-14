@@ -18,7 +18,7 @@ from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, load_co
 from history_backfill.day import DayBackfill
 from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import DayFetcher
-from history_backfill.load import InitialLoad, LoadPlanner
+from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
 from history_backfill.schedule import AlertReporter, DailyPlanner, DailyRuns, FetchObserver
 from history_backfill.store import AlertPublisher, NatsBus, StoreClient
 
@@ -111,7 +111,9 @@ async def _serve(
         observer = FetchObserver(fetcher, config.retry.tries)
         store = StoreClient(bus, reference.registry)
         backfill = DayBackfill(observer, store, reporter.alerts, reference, deps.clock)
-        load = InitialLoad(LoadPlanner(store, reference, config.load.earliest, deps.clock), backfill)
+        watch = BridgeWatch(observer, reporter, config.load.max_bridge_failures)
+        planner = LoadPlanner(store, reference, config.load.earliest, deps.clock)
+        load = InitialLoad(planner, backfill, watch)
         runs = DailyRuns(backfill, reporter, observer)
         runtime = Runtime(deps.clock, deps.sleep, prepare, reset, deps.stop)
         await Service(load, DailyPlanner(reference, config.schedule), runs, runtime).run()
@@ -198,7 +200,8 @@ class Service:
         if not await self.runtime.prepare():
             return
         try:
-            await self.load.run()
+            if not await self.load.run():
+                return  # the stop is already reported; the next start resumes the load
         except DEPENDENCY_ERRORS as exc:
             await self.runs.report_store(str(exc))
         await self.runs.check_bridge()

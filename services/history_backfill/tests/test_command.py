@@ -2,18 +2,20 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from backfill_support import FIXED_NS, TEST_EXPIRY, TEST_SYMBOL, bar, session_bounds
+from backfill_support import FIXED_NS, TEST_EXPIRY, TEST_SYMBOL, bar, session_bounds, status_day
+from bridge_client import BridgeResponseError
 from bridge_client.events import BridgeErrorEvent, BridgeEvent
 from contracts.alerts import AlertKind
 from contracts.bar_store import MAX_BARS_PER_BATCH, ContractKey
 from contracts.bridge import BridgeErrorCode
 from contracts.reference import ReferenceData
 from daily_support import BusOptions, DailyBus, FakeBridgeClient, SleepRecorder, StepClock, config_text
-from domain.bars import NS_PER_MINUTE
+from domain.bar_status import DayStatus
+from domain.bars import NS_PER_MINUTE, to_ns
 from history_backfill.command import main
 from history_backfill.main import Dependencies
 
@@ -293,3 +295,73 @@ def test_a_store_error_returns_a_non_zero_exit(
     assert result == 1
     assert [item.trade_date for item in bus.finals] == [FIRST]
     assert any(item[1].kind is AlertKind.STORE_ERROR for item in bus.published)
+
+
+AFTER_EXPIRY_NS = to_ns(datetime(2026, 4, 20, 12, tzinfo=UTC))
+
+
+class UnknownContractBridge:
+    """Answers every history request with `unknown_contract`, as the AddOn does for a bad setup."""
+
+    def __init__(self) -> None:
+        self.events: asyncio.Queue[BridgeEvent] = asyncio.Queue()
+
+    async def connect(self) -> None:
+        return None
+
+    async def close(self) -> None:
+        return None
+
+    async def history(self, symbol: str, expiry: str, start: int, end: int) -> tuple[object, ...]:
+        raise BridgeResponseError(1, BridgeErrorCode.UNKNOWN_CONTRACT, "unknown contract")
+
+
+def _stored_trading_days() -> tuple[object, ...]:
+    return tuple(status_day(date.fromisoformat(day), DayStatus.FINAL) for day in TRADING_DAYS)
+
+
+def test_manual_unknown_contract_with_stored_bars_alerts_and_keeps_days_open(
+    config_path: Path, market_dir: Path, reference: ReferenceData
+) -> None:
+    options = BusOptions(status_days={(TEST_SYMBOL, TEST_EXPIRY): _stored_trading_days()})
+    bus = DailyBus(reference.registry, options)
+
+    main(
+        arguments(),
+        config_path,
+        market_dir,
+        dependencies(UnknownContractBridge(), bus, StepClock(AFTER_EXPIRY_NS)),
+    )
+
+    assert bus.finals == []
+    assert [alert.kind for _, alert in bus.published] == [AlertKind.DAY_NOT_FINAL] * len(TRADING_DAYS)
+    assert [alert.trade_date for _, alert in bus.published] == list(TRADING_DAYS)
+
+
+def test_manual_unknown_contract_while_trading_alerts_and_keeps_days_open(
+    config_path: Path, market_dir: Path, reference: ReferenceData
+) -> None:
+    bus = DailyBus(reference.registry)
+
+    main(
+        arguments(), config_path, market_dir, dependencies(UnknownContractBridge(), bus, StepClock(FIXED_NS))
+    )
+
+    assert bus.finals == []
+    assert len(bus.published) == len(TRADING_DAYS)
+
+
+def test_manual_unknown_contract_without_stored_bars_is_marked_final(
+    config_path: Path, market_dir: Path, reference: ReferenceData
+) -> None:
+    bus = DailyBus(reference.registry)
+
+    main(
+        arguments(),
+        config_path,
+        market_dir,
+        dependencies(UnknownContractBridge(), bus, StepClock(AFTER_EXPIRY_NS)),
+    )
+
+    assert [item.trade_date for item in bus.finals] == list(TRADING_DAYS)
+    assert bus.published == []

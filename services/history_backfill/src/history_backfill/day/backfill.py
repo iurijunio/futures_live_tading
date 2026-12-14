@@ -11,6 +11,7 @@ from contracts.bar_store import (
     ContractKey,
     FetchRecord,
     MarkFinal,
+    StatusReport,
     StoreErrorCode,
     WriteBars,
 )
@@ -28,8 +29,9 @@ from domain.calendar import (
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
+from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import DayFetcher, FetchResult
-from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError
+from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError, holds_bars
 
 CALLER = "history_backfill"
 CONNECTION = "provider"
@@ -79,6 +81,9 @@ class DayBackfill:
         record = self._fetch_record(result, start, end)
         close = session_close(trade_date, schedule, holidays)
         try:
+            if result.outcome.unknown_contract and await self._holds_contract_data(contract):
+                await self._report_unknown_contract(key, day)
+                return DayResult(trade_date)
             await self._write(key, day, result.bars, record, force)
             reason = self._final_reason(result, close)
             if reason is not None:
@@ -95,6 +100,41 @@ class DayBackfill:
         except StoreReplyError as exc:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
+
+    async def _holds_contract_data(self, contract: Contract) -> bool:
+        """True when the store already has bars for the contract, or it is trading now."""
+        now = self.clock()
+        if to_ns(contract.first_minute) <= now <= to_ns(contract.last_minute):
+            return True
+        report = await self.store.status(
+            StatusReport(
+                SCHEMA_VERSION,
+                ContractKey(contract.symbol, contract.expiry),
+                contract.first_minute.date().isoformat(),
+                contract.last_minute.date().isoformat(),
+                now,
+            )
+        )
+        return holds_bars(report.days)
+
+    async def _report_unknown_contract(self, key: ContractKey, day: str) -> None:
+        """An unknown answer that contradicts the store is a setup fault: the day stays open."""
+        detail = (
+            "data source does not know the contract, but the store holds its bars or it trades: "
+            "check the NinjaTrader instrument and trading hours"
+        )
+        log_event("day_skipped", contract=_fields(key), trade_date=day, reason="unknown_contract")
+        try:
+            await self.alerts.send(AlertKind.DAY_NOT_FINAL, key, day, detail, self.clock())
+        except (
+            DEPENDENCY_ERRORS
+        ) as publish_error:  # swallow: the alert log line is written; the day stays open
+            log_event(
+                "alert_publish_failed",
+                kind=AlertKind.DAY_NOT_FINAL.value,
+                trade_date=day,
+                detail=str(publish_error),
+            )
 
     def _calendar(self, contract: Contract) -> tuple[WeeklySchedule, HolidayTable]:
         group = self.reference.registry.get(contract.symbol).calendar_group

@@ -12,7 +12,8 @@ from domain.bar_status import DayStatus
 from domain.bars import to_ns
 from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.day import DayBackfill
-from history_backfill.load import InitialLoad, LoadPlanner
+from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
+from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
 from load_support import (
     ContractStatuses,
@@ -25,6 +26,8 @@ from load_support import (
 NOW_NS = to_ns(datetime(2026, 12, 30, 12, tzinfo=UTC))
 STATUS_PASSES = 2
 ALL_DAYS_FLOOR = {TEST_SYMBOL: date(2026, 1, 1)}
+RETRY_TRIES = 3
+BRIDGE_FAILURE_LIMIT = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,15 +79,12 @@ def run_load(
     def clock() -> int:
         return NOW_NS
 
-    backfill = DayBackfill(
-        fetcher,
-        store,
-        options.publisher or AlertPublisher(bus),
-        reference,
-        clock,
-    )
+    observer = FetchObserver(fetcher, RETRY_TRIES)
+    alerts = options.publisher or AlertPublisher(bus)
+    backfill = DayBackfill(observer, store, alerts, reference, clock)
     planner = LoadPlanner(store, reference, options.earliest, clock)
-    asyncio.run(InitialLoad(planner, backfill).run())
+    watch = BridgeWatch(observer, AlertReporter(alerts, clock), BRIDGE_FAILURE_LIMIT)
+    asyncio.run(InitialLoad(planner, backfill, watch).run())
     return bus, fetcher
 
 

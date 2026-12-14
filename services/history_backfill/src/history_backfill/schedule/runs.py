@@ -37,6 +37,7 @@ class FetchObserver:
         self.tries = tries
         self.last: FetchResult | None = None
         self.failures = 0
+        self.streak = 0  # failed requests in a row; any answer from the bridge ends the streak
 
     def reset(self) -> None:
         self.last = None
@@ -57,6 +58,9 @@ class FetchObserver:
         self.last = await self.fetcher.fetch(symbol, expiry, start, end)
         if self.bridge_unreachable:
             self.failures += 1
+            self.streak += 1
+        else:
+            self.streak = 0
         return self.last
 
 

@@ -26,7 +26,8 @@ from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.config import RetryConfig
 from history_backfill.day import DayBackfill
 from history_backfill.fetch import DayFetcher
-from history_backfill.load import InitialLoad, LoadPlanner
+from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
+from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
 from load_support import LoadBus, days_with_status
 
@@ -105,8 +106,11 @@ def _run_load(
         await client.connect()
         try:
             fetcher = DayFetcher(client, _clock, asyncio.sleep, RETRY)
-            backfill = DayBackfill(fetcher, store, AlertPublisher(bus), reference, _clock)
-            await InitialLoad(LoadPlanner(store, reference, {}, _clock), backfill).run()
+            observer = FetchObserver(fetcher, RETRY.tries)
+            backfill = DayBackfill(observer, store, AlertPublisher(bus), reference, _clock)
+            planner = LoadPlanner(store, reference, {}, _clock)
+            watch = BridgeWatch(observer, AlertReporter(AlertPublisher(bus), _clock), 3)
+            await InitialLoad(planner, backfill, watch).run()
         finally:
             await client.close()
             await bridge.stop()

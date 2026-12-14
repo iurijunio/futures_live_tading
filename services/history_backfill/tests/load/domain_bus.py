@@ -25,11 +25,13 @@ from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.config import RetryConfig
 from history_backfill.day import DayBackfill
 from history_backfill.fetch import DayFetcher
-from history_backfill.load import InitialLoad, LoadPlanner
+from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
+from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
 from load_support import LoadBus
 
 RETRY = RetryConfig(first_wait=0.001, factor=2.0, tries=3)
+BRIDGE_FAILURE_LIMIT = 3
 
 
 def calendar_of(reference: ReferenceData, symbol: str) -> tuple[WeeklySchedule, HolidayTable]:
@@ -153,9 +155,12 @@ def run_domain_load(
         client = BridgeClient(client_config(market, port, history_timeout=2.0))
         await client.connect()
         try:
-            fetcher = DayFetcher(client, clock, asyncio.sleep, RETRY)
-            backfill = DayBackfill(fetcher, store, AlertPublisher(bus), reference, clock)
-            await InitialLoad(LoadPlanner(store, reference, earliest, clock), backfill).run()
+            observer = FetchObserver(DayFetcher(client, clock, asyncio.sleep, RETRY), RETRY.tries)
+            alerts = AlertPublisher(bus)
+            backfill = DayBackfill(observer, store, alerts, reference, clock)
+            planner = LoadPlanner(store, reference, earliest, clock)
+            watch = BridgeWatch(observer, AlertReporter(alerts, clock), BRIDGE_FAILURE_LIMIT)
+            await InitialLoad(planner, backfill, watch).run()
         finally:
             await client.close()
             await bridge.stop()
