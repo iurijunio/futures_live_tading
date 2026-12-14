@@ -9,6 +9,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from bridge_client import BridgeClientError
+from contracts.alerts import AlertKind
+from contracts.bar_store import ContractKey
 from contracts.reference import ReferenceData, load_reference
 from domain.calendar import session_close
 from domain.expiry import Contract, ExpiryCalendar, generate_contracts
@@ -28,7 +30,7 @@ from history_backfill.main import (
     client_config,
     close_dependencies,
 )
-from history_backfill.schedule import AlertReporter
+from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
 
 RUNTIME_ERRORS = (*DEPENDENCY_ERRORS, BridgeClientError)
@@ -58,6 +60,7 @@ class CommandRuntime:
     bridge: BridgeLike
     bus: BusLike
     backfill: DayBackfill
+    runs: DailyRuns
 
 
 class CommandError(ValueError):
@@ -116,14 +119,16 @@ def build_runtime(context: CommandContext) -> CommandRuntime:
     bridge = deps.bridge_factory(client_config(context.config, context.market_dir, deps.clock))
     bus = deps.bus_factory(context.config.store.nats_url, context.config.store.request_timeout)
     reporter = AlertReporter(AlertPublisher(bus), deps.clock)
+    fetcher = DayFetcher(bridge, deps.clock, deps.sleep, context.config.retry)
+    observer = FetchObserver(fetcher, context.config.retry.tries)
     backfill = DayBackfill(
-        DayFetcher(bridge, deps.clock, deps.sleep, context.config.retry),
+        observer,
         StoreClient(bus, context.reference.registry),
         reporter.alerts,
         context.reference,
         deps.clock,
     )
-    return CommandRuntime(bridge, bus, backfill)
+    return CommandRuntime(bridge, bus, backfill, DailyRuns(backfill, reporter, observer))
 
 
 async def run_range(context: CommandContext) -> int:
@@ -133,14 +138,32 @@ async def run_range(context: CommandContext) -> int:
         await runtime.bridge.connect()
         failed = False
         for day in trading_days(context):
-            result = await runtime.backfill.run(context.contract, day, context.options.force)
-            failed = failed or result.error is not None
+            failed = await _run_day(runtime, context, day) or failed
         return 1 if failed else 0
     except RUNTIME_ERRORS as exc:
         log_event("command_failed", error=str(exc))
+        kind = (
+            AlertKind.BRIDGE_UNREACHABLE
+            if isinstance(exc, BridgeClientError)
+            else AlertKind.STORE_UNREACHABLE
+        )
+        await runtime.runs.reporter.send(kind, None, None, str(exc))
         return 2
     finally:
         await close_dependencies(runtime.bridge, runtime.bus)
+
+
+async def _run_day(runtime: CommandRuntime, context: CommandContext, day: date) -> bool:
+    runtime.runs.observer.reset()
+    key = ContractKey(context.contract.symbol, context.contract.expiry)
+    try:
+        result = await runtime.backfill.run(context.contract, day, context.options.force)
+    except DEPENDENCY_ERRORS as exc:
+        await runtime.runs.report_store(str(exc))
+        return True
+    if not await runtime.runs.check_bridge(key, day.isoformat()):
+        return True
+    return result.error is not None
 
 
 def main(

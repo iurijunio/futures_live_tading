@@ -30,8 +30,24 @@ NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.command \
 ```
 
 An unknown symbol, an expiry the registry does not generate, or a reversed range prints an error
-naming the argument and exits with code 2. A store error on any day is logged and alerted; the
-command finishes the range and exits with code 1.
+naming the argument and exits with code 2. A store error, an unreachable bridge or an unreachable
+store on any day is logged and alerted; the command finishes the range and exits with code 1. The
+exit codes are 0 (every day succeeded), 1 (at least one day failed) and 2 (arguments, config or an
+initial dependency connection failed).
+
+## Status dump
+
+`scripts/backfill_status.py` prints one `YYYY-MM-DD <status>` line per stored day from
+`bar_store.status`, following paged replies. From PowerShell:
+
+```powershell
+$env:NT_BRIDGE_TOKEN = "<token>"
+uv run python scripts/backfill_status.py --symbol MNQ --expiry 2026-09 `
+  --from 2026-08-03 --to 2026-08-07
+```
+
+Add `--nats-url nats://host:4222` for a non-local bus. The script exits 2 with a clear message if
+NATS is unreachable.
 
 ## Configuration
 

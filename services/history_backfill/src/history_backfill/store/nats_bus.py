@@ -12,8 +12,8 @@ class NatsBus:
         self.timeout = timeout
         self.client: Client | None = None
 
-    async def connect(self) -> None:
-        self.client = await nats.connect(self.url)
+    async def connect(self, **options: object) -> None:
+        self.client = await nats.connect(self.url, **options)
 
     async def request(self, subject: str, payload: bytes) -> bytes:
         message = await self._require_client().request(subject, payload, timeout=self.timeout)
