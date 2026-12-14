@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from backfill_support import TEST_EXPIRY, TEST_SYMBOL, status_day
+from contracts.alerts import AlertKind
+from contracts.reference import ReferenceData
+from daily_support import (
+    NS_PER_SECOND,
+    BusOptions,
+    DailyBus,
+    FakeBridgeClient,
+    SleepRecorder,
+    StepClock,
+    config_text,
+    make_daily_market,
+    make_shared_close_market,
+)
+from domain.bar_status import DayStatus
+from domain.bars import to_ns
+from domain.calendar import session_close
+from history_backfill.main import Dependencies, run
+
+DAY = date(2026, 4, 1)
+GROUPS = 2
+RUNS = 2
+LOAD_AND_RUNS = 3
+FUTURE_FLOORS = ((TEST_SYMBOL, "2099-01-01"),)
+
+
+@pytest.fixture
+def config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("NT_BRIDGE_TOKEN", "test-token")
+    return config_text(tmp_path / "history_backfill.toml")
+
+
+@pytest.fixture
+def daily_market(tmp_path: Path) -> tuple[Path, ReferenceData]:
+    return tmp_path / "market", make_daily_market(tmp_path / "market")
+
+
+def close_at(reference: ReferenceData, group: str, delay: timedelta) -> int:
+    close = session_close(DAY, reference.calendar_groups[group], reference.holidays[group])
+    assert close is not None
+    return to_ns(close + delay)
+
+
+def dependencies(
+    bridge: FakeBridgeClient,
+    bus: DailyBus,
+    clock: StepClock,
+    sleep: SleepRecorder,
+    stop: Callable[[], bool],
+) -> Dependencies:
+    return Dependencies(
+        bridge_factory=lambda _config: bridge,
+        bus_factory=lambda _url, _timeout: bus,
+        clock=clock,
+        sleep=sleep,
+        stop=stop,
+    )
+
+
+def alerts(bus: DailyBus, kind: AlertKind) -> list[tuple[str, object]]:
+    return [item for item in bus.published if item[1].kind is kind]
+
+
+def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+def test_two_groups_run_after_their_own_close(
+    tmp_path: Path, config_path: Path, daily_market: tuple[Path, ReferenceData]
+) -> None:
+    market_dir, reference = daily_market
+    clock = StepClock(close_at(reference, "metals", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient()
+    bus = DailyBus(reference.registry)
+
+    result = run(
+        config_path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= GROUPS),
+    )
+
+    assert result == 0
+    assert [(item.contract.symbol, item.trade_date) for item in bus.finals] == [
+        ("TSTB", DAY.isoformat()),
+        ("TSTA", DAY.isoformat()),
+    ]
+    assert [call[:2] for call in bridge.calls] == [
+        ("TSTB", "2026-04"),
+        ("TSTA", "2026-04"),
+    ]
+    assert sleep.calls[0] == pytest.approx(1.0)
+    assert [item.fetch_record.fetched_at for item in bus.finals] == [
+        close_at(reference, "metals", timedelta(minutes=30)),
+        close_at(reference, "equity_index", timedelta(minutes=30)),
+    ]
+
+
+def test_groups_sharing_a_close_both_run_at_that_close(tmp_path: Path, config_path: Path) -> None:
+    market_dir = tmp_path / "market"
+    reference = make_shared_close_market(market_dir)
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient()
+    bus = DailyBus(reference.registry)
+
+    result = run(
+        config_path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= GROUPS),
+    )
+
+    assert result == 0
+    assert [(item.contract.symbol, item.trade_date) for item in bus.finals] == [
+        ("TSTA", DAY.isoformat()),
+        ("TSTB", DAY.isoformat()),
+    ]
+    assert sleep.calls[0] == pytest.approx(1.0)
+
+
+def test_initial_load_then_second_run_corrects_a_changed_bar(
+    tmp_path: Path, config_path: Path, market_dir: Path, reference: ReferenceData
+) -> None:
+    path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient(changed_after=2)
+    busy = DailyBus(
+        reference.registry,
+        BusOptions(status_days={(TEST_SYMBOL, TEST_EXPIRY): (status_day(DAY, DayStatus.NO_DATA),)}),
+    )
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(bridge, busy, clock, sleep, lambda: len(busy.finals) >= LOAD_AND_RUNS),
+    )
+
+    assert result == 0
+    assert [item.trade_date for item in busy.finals] == [DAY.isoformat()] * LOAD_AND_RUNS
+    assert [item.bars[0].close for item in busy.writes] == [1_000_000, 1_000_000, 2_000_000]
+    assert len(bridge.calls) == LOAD_AND_RUNS
+    assert len(busy.status_requests) >= 1
+
+
+def test_day_not_final_is_alerted_after_the_second_run(
+    tmp_path: Path, config_path: Path, market_dir: Path, reference: ReferenceData
+) -> None:
+    path = config_text(config_path, FUTURE_FLOORS)
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient()
+    bus = DailyBus(reference.registry, BusOptions(final_error_calls=frozenset({1})))
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(
+            bridge,
+            bus,
+            clock,
+            sleep,
+            lambda: any(item[1].kind is AlertKind.DAY_NOT_FINAL for item in bus.published),
+        ),
+    )
+
+    assert result == 0
+    assert alerts(bus, AlertKind.DAY_NOT_FINAL)
+    assert alerts(bus, AlertKind.STORE_ERROR)
+    assert len(bus.finals) == 1
+    assert len(bridge.calls) == RUNS
+
+
+def test_failed_startup_connects_are_retried_before_the_next_run(
+    tmp_path: Path,
+    config_path: Path,
+    market_dir: Path,
+    reference: ReferenceData,
+) -> None:
+    path = config_text(config_path, FUTURE_FLOORS)
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient(connect_failures=1)
+    bus = DailyBus(reference.registry, BusOptions(connect_failures=1))
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= RUNS),
+    )
+
+    assert result == 0
+    assert bridge.connect_calls >= RUNS and bus.connect_calls >= RUNS
+    assert alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
+    assert alerts(bus, AlertKind.STORE_UNREACHABLE)
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
+
+
+def test_bridge_unreachable_alerts_and_the_next_run_fetches_the_same_days(
+    tmp_path: Path,
+    config_path: Path,
+    market_dir: Path,
+    reference: ReferenceData,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = config_text(config_path, FUTURE_FLOORS)
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient(fail_attempts=3)
+    bus = DailyBus(reference.registry)
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= RUNS),
+    )
+
+    assert result == 0
+    assert alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
+    assert bridge.calls[3] == bridge.calls[0]
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
+    assert len(bus.writes) == RUNS
+    assert any(item["event"] == AlertKind.BRIDGE_UNREACHABLE.value for item in logs(capsys))
+
+
+def test_nats_unreachable_alerts_and_the_next_run_fetches_the_same_days(
+    tmp_path: Path,
+    config_path: Path,
+    market_dir: Path,
+    reference: ReferenceData,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = config_text(config_path, FUTURE_FLOORS)
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient()
+    bus = DailyBus(reference.registry, BusOptions(fail_requests=1))
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= RUNS),
+    )
+
+    assert result == 0
+    assert alerts(bus, AlertKind.STORE_UNREACHABLE)
+    assert bridge.calls[1] == bridge.calls[0]
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
+    assert any(item["event"] == AlertKind.STORE_UNREACHABLE.value for item in logs(capsys))
+
+
+def test_invalid_config_stops_at_startup(
+    tmp_path: Path, market_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("NT_BRIDGE_TOKEN", raising=False)
+    path = config_text(tmp_path / "history_backfill.toml")
+
+    assert run(path, market_dir) == 1
+    assert any(item["event"] == "startup_failed" for item in logs(capsys))
+
+
+def test_bad_registry_stops_at_startup(
+    tmp_path: Path, config_path: Path, market_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    instruments = market_dir / "instruments.toml"
+    instruments.write_text(
+        instruments.read_text(encoding="utf-8").replace('tick_size = "0.25"', 'tick_size = "oops"')
+    )
+
+    assert run(config_path, market_dir) == 1
+    assert any(item["event"] == "startup_failed" for item in logs(capsys))

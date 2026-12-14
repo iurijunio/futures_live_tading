@@ -3,7 +3,7 @@ from __future__ import annotations
 from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from urllib.parse import quote
 
 import pyarrow as pa
@@ -11,7 +11,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from contracts.bar_files import TABLE_NAMES, TABLE_SCHEMAS, TableName
 from domain.bar_quality import QualityBar
-from domain.bars import EPOCH
+from domain.bars import to_ns
 
 from bar_store.batch_write.context import batch_minutes
 from bar_store.batch_write.models import ContractContext
@@ -275,5 +275,5 @@ def normalize_row(row: dict[str, object], fields: tuple[str, ...]) -> dict[str, 
     for name in fields:
         value = row.get(name)
         if isinstance(value, datetime):
-            row[name] = (value.astimezone(UTC) - EPOCH) // timedelta(microseconds=1) * 1_000
+            row[name] = to_ns(value)
     return row
