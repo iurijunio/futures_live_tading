@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 
-from bridge_client import BridgeClient, BridgeClientError
+from bridge_client import BridgeClient, BridgeClientError, BridgeResponseError
 from bridge_client.events import BridgeErrorEvent, BridgeEvent, FeedStatusEvent, SessionLostEvent
 from contracts.bars import BarMessage
 from contracts.bridge import BridgeErrorCode
@@ -20,6 +20,11 @@ def _is_connected(events: Sequence[BridgeEvent]) -> bool:
         or (isinstance(item, FeedStatusEvent) and not item.status.connected)
         for item in events
     )
+
+
+def _log_failure(symbol: str, expiry: str, attempt: int, error: BridgeClientError) -> bool:
+    log_event("history_failed", symbol=symbol, expiry=expiry, attempt=attempt, error=str(error))
+    return False  # a failed request means the connection cannot be counted as healthy
 
 
 def _is_short(bars: Sequence[BarMessage], start: int, end: int) -> bool:
@@ -64,12 +69,20 @@ class DayFetcher:
         connected_before = _is_connected(self._drain_events())
         bars: tuple[BarMessage, ...] = ()
         complete = False
+        unknown = False
         try:
             bars = await self.client.history(symbol, expiry, start, end)
             complete = True
+        except BridgeResponseError as exc:
+            if exc.code is BridgeErrorCode.UNKNOWN_CONTRACT:
+                # A definite answer from the data source: the contract is not known, so it is final
+                # with no data and is never asked again. It is not a fetch failure.
+                complete = unknown = True
+                log_event("contract_unknown", symbol=symbol, expiry=expiry, detail=exc.detail)
+            else:
+                connected_before = _log_failure(symbol, expiry, attempt, exc)
         except BridgeClientError as exc:
-            log_event("history_failed", symbol=symbol, expiry=expiry, attempt=attempt, error=str(exc))
-            connected_before = False
+            connected_before = _log_failure(symbol, expiry, attempt, exc)
         connected_after = _is_connected(self._drain_events()) and complete
         outcome = FetchOutcome(
             complete=complete,
@@ -77,6 +90,7 @@ class DayFetcher:
             connected_after=connected_after,
             tries=attempt,
             fetched_at=self.clock(),
+            unknown_contract=unknown,
         )
         return FetchResult(bars, outcome)
 
@@ -94,6 +108,8 @@ class DayFetcher:
     @staticmethod
     def _settled(result: FetchResult, start: int, end: int) -> bool:
         outcome = result.outcome
+        if outcome.unknown_contract:
+            return True  # a definite answer: retrying the same question cannot change it
         return (
             outcome.complete
             and outcome.connected

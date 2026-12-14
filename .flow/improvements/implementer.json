@@ -428,6 +428,36 @@
         "history-backfill-ac18-claude"
       ],
       "status": "open"
+    },
+    {
+      "id": "e0efa0",
+      "kind": "suggest",
+      "text": "Add a test that runs `DailyRuns.execute` with an unknown contract (the code path is shared, so only a regression guard is missing).",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a1ae51",
+      "kind": "suggest",
+      "text": "Add an explicit assertion for the holiday-expiry day (2025-04-18 in the test instrument) so a regression in the closed-day rule fails by name, not through the walk.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "3a58d4",
+      "kind": "suggest",
+      "text": "Add a `DailyRuns.execute` regression test with an unknown contract, as the review suggested.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

@@ -49,6 +49,7 @@ class FakeConfig:
     behavior: HistoryBehavior = HistoryBehavior.NORMAL
     history_error_code: BridgeErrorCode = BridgeErrorCode.REQUEST_FAILED
     history_delay: float = 0.0
+    known_from: str | None = None  # expiries below this YYYY-MM get an unknown_contract error
     fail_history_attempts: int = 0
     fail_reconnect_attempts: int = 0
     disconnect_after: int = 0
@@ -94,7 +95,7 @@ class FakeBridge:
         self._hellos = 0
         self._attempts: dict[ContractKey, int] = {}
 
-    async def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
+    async def start(self, host: str = "127.0.0.1", port: int = 0) -> int:  # static-ok: loopback test server
         self._server = await asyncio.start_server(self._handle_client, host, port)
         self.port = self._server.sockets[0].getsockname()[1]
         return self.port
@@ -191,6 +192,11 @@ class FakeBridge:
     async def _answer_history(self, connection: FakeConnection, message: HistoryRequest) -> None:
         if self.config.history_delay:
             await asyncio.sleep(self.config.history_delay)
+        if self._unknown(message.expiry):
+            await connection.send(
+                Error(PROTOCOL_VERSION, message.request_id, BridgeErrorCode.UNKNOWN_CONTRACT, "unknown")
+            )
+            return
         key = (message.symbol, message.expiry)
         attempts = self._attempts.get(key, 0) + 1
         self._attempts[key] = attempts
@@ -221,6 +227,10 @@ class FakeBridge:
         await connection.send(
             HistoryEnd(PROTOCOL_VERSION, message.request_id, count, bars[0].ts, bars[-1].ts)
         )
+
+    def _unknown(self, expiry: str) -> bool:
+        known_from = self.config.known_from
+        return known_from is not None and expiry < known_from
 
     async def _send_chunks(
         self,

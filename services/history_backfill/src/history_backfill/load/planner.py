@@ -19,13 +19,17 @@ from history_backfill.store import StoreClient
 FINAL_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.FINAL_NO_DATA})
 NON_TRADING_STATUSES = frozenset({DayStatus.CLOSED, DayStatus.NOT_LISTED, DayStatus.EXPIRED})
 SKIPPED_STATUSES = FINAL_STATUSES | NON_TRADING_STATUSES | frozenset({DayStatus.IN_PROGRESS})
+# Statuses that mean the store already holds bars. Calendar statuses are left out on purpose:
+# they can stay unverified or unknown whatever is fetched, so they never prove that data exists.
+DATA_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.IN_PROGRESS})
 
 
 @dataclass(frozen=True, slots=True)
 class LoadPlan:
     contract: Contract
-    days: tuple[date, ...]
-    empty: bool
+    days: tuple[date, ...]  # pending days, newest first
+    empty: bool  # every trading day is final_no_data in the store
+    has_data: bool = False  # the store already holds bars for some trading day of the contract
 
 
 class LoadPlanner:
@@ -86,7 +90,8 @@ class LoadPlanner:
         )
         trading = tuple(day for day in days if day.status not in NON_TRADING_STATUSES)
         empty = bool(trading) and all(self.is_no_data(day.status) for day in trading)
-        return LoadPlan(contract, pending, empty)
+        has_data = any(day.status in DATA_STATUSES for day in trading)
+        return LoadPlan(contract, pending, empty, has_data)
 
     @staticmethod
     def is_no_data(status: DayStatus | None) -> bool:

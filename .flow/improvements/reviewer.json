@@ -322,6 +322,26 @@
         "history-backfill-ac18-claude"
       ],
       "status": "open"
+    },
+    {
+      "id": "32d1d2",
+      "kind": "suggest",
+      "text": "Add a `DailyRuns.execute` test with an unknown contract as a regression guard.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "12921f",
+      "kind": "suggest",
+      "text": "The task points to `.flow/skills/architecture-review.md`, which does not exist (the review was done without it); fix the reference in the reviewer's task template or add the skill.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

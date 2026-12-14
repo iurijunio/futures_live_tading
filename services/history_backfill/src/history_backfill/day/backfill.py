@@ -37,11 +37,16 @@ CONNECTION = "provider"
 
 @dataclass(frozen=True, slots=True)
 class DayResult:
-    """The store's final status, or the store error code that stopped the day."""
+    """The store's final status, or the store error code that stopped the day.
+
+    `empty` means the day has no bars at the source: its session is closed, the source answered with
+    no bars after a complete fetch, or it does not know the contract.
+    """
 
     trade_date: date
     status: DayStatus | None = None
     error: StoreErrorCode | None = None
+    empty: bool = False
 
 
 class DayBackfill:
@@ -68,7 +73,7 @@ class DayBackfill:
         key = ContractKey(contract.symbol, contract.expiry)
         if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED or not session:
             log_event("day_skipped", contract=_fields(key), trade_date=day, reason="no_session")
-            return DayResult(trade_date)
+            return DayResult(trade_date, empty=True)  # no session, so no bars can exist for the day
         start, end = to_ns(session[0].start), to_ns(session[-1].end)
         result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
         record = self._fetch_record(result, start, end)
@@ -86,7 +91,7 @@ class DayBackfill:
                 return DayResult(trade_date)
             marked = await self.store.mark_final(MarkFinal(SCHEMA_VERSION, key, day, record))
             log_event("day_final", contract=_fields(key), trade_date=day, status=marked.status.value)
-            return DayResult(trade_date, marked.status)
+            return DayResult(trade_date, marked.status, empty=_answered_empty(result))
         except StoreReplyError as exc:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
@@ -156,6 +161,14 @@ class DayBackfill:
             complete=outcome.complete,
             fetched_at=outcome.fetched_at,
         )
+
+
+def _answered_empty(result: FetchResult) -> bool:
+    """True when the data source answered with no bars, or does not know the contract at all."""
+    outcome = result.outcome
+    if outcome.unknown_contract:
+        return True
+    return outcome.complete and outcome.connected and not result.bars
 
 
 def _fields(key: ContractKey) -> dict[str, str]:

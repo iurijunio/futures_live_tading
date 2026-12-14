@@ -177,6 +177,16 @@
         "history-backfill-ac18-retry5"
       ],
       "status": "open"
+    },
+    {
+      "id": "6336cc",
+      "kind": "suggest",
+      "text": "cleanup covers only the run temp folder and new items in the system temp folder; nothing tracks files that workers or the coordinator leave inside the project (test logs like var/ac18*, probe scripts, one-off data, test evidence). Track every file a run creates outside its temp folder and list it at close with a delete prompt; the coordinator's own manual test runs should write to the run temp folder too",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
