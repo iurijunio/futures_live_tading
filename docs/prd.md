@@ -17,7 +17,8 @@ real account without a rewrite. Strategies are researched and validated in the s
 ## Scope
 In: backend microservices, a NinjaTrader 8 bridge, 1-minute bar history, automatic strategy
 execution with risk limits, SIM first and a real account later.
-Out, for now: frontend (comes after the backend runs), ticks and order book data, strategy research
+Out, for now: frontend (comes after the backend runs and talks only to `api-gateway`; see
+`docs/architecture.md`), ticks and order book data, strategy research
 and backtesting (they live in `dataframe_trading`), brokers other than NinjaTrader.
 
 ## Milestones
@@ -34,7 +35,9 @@ and backtesting (they live in `dataframe_trading`), brokers other than NinjaTrad
 - [ ] history-backfill - pulls the maximum 1-minute history NinjaTrader gives; after each session re-downloads the day, corrects bars that differ, fills gaps and records the ones it cannot fill
 - [ ] nt-bridge-orders - adds orders and positions to the bridge, limited to allowlisted accounts
 - [ ] sim-execution - execution service that submits, modifies and cancels orders on the SIM account
+- [ ] service-supervisor - starts every service from one config, restarts the ones that stop, on Windows and Linux
 - [ ] live-bars - publishes closed 1-minute bars from the bridge to NATS
 - [ ] risk-guard - pre-trade limits, daily loss stop and a kill switch
 - [ ] strategy-runner - runs strategies on live bars and sends order intents through the risk guard
+- [ ] api-gateway - HTTP and WebSocket API over NATS: bar status, alerts, orders, positions and operator commands
 - [ ] strategy-import - loads strategies exported from `dataframe_trading`

@@ -24,6 +24,7 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - Each service that needs NT8 connects directly with bridge_client (AddOn allows 32 sessions); no gateway service unless NT8 must be network-isolated.
 - Code two services share goes to packages/service_kit (runtime helpers), contracts (formats) or domain (rules, constants); never a copy per service.
 - history-backfill: branch merges into main only at the end of the feature (owner, 2026-12-13)
+- Frontend talks only to an api-gateway service over NATS; every operator action a feature adds is a NATS request, with any CLI as a thin client (docs/architecture.md)
 ## Lessons
 - Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.
 - Workers may not commit; the coordinator commits on the feature branch at close.

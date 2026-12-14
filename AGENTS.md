@@ -6,6 +6,7 @@ NinjaTrader 8. Backend first, as Python microservices on a NATS bus; frontend la
 ## Read first
 - `docs/prd.md` - vision, scope, milestones and the feature list in delivery order.
 - `docs/constitution.md` - stack, folder boundaries and hard rules. It wins over anything else here.
+- `docs/architecture.md` - services, how they connect, what is built, where the frontend plugs in.
 - `docs/features/<NNN-slug>/` - spec, plan and task files for each feature.
 - `docs/research/` - background research (NinjaTrader integration, stack, broker and data APIs).
 - `.flow/code-standards.md` - code standard for every file you create or touch.
