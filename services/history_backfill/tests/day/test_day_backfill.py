@@ -309,14 +309,7 @@ def test_day_without_a_session_is_skipped_before_the_fetch(
 
 
 class FailingPublisher:
-    async def send(
-        self,
-        kind: AlertKind,
-        contract: object,
-        trade_date: str | None,
-        detail: str,
-        at: int,
-    ) -> None:
+    async def publish(self, subject: str, payload: bytes) -> None:
         raise RuntimeError("bus is down")
 
 
@@ -329,7 +322,7 @@ def test_failed_alert_publish_keeps_the_store_error(
     service = DayBackfill(
         fetcher,
         StoreClient(bus, reference.registry),
-        FailingPublisher(),  # type: ignore[arg-type]
+        AlertPublisher(FailingPublisher()),
         reference,
         lambda: FIXED_NS,
     )

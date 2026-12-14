@@ -102,10 +102,10 @@ def test_alert_is_logged_when_publish_fails(
     asyncio.run(reporter.send(AlertKind.STORE_ERROR, None, None, "publish down"))
 
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert len(lines) == 1
-    assert lines[0]["event"] == "alert"
+    assert [line["event"] for line in lines] == ["alert", "alert_publish_failed"]
     assert lines[0]["kind"] == AlertKind.STORE_ERROR.value
     assert lines[0]["contract"] is None
     assert lines[0]["trade_date"] is None
     assert lines[0]["detail"] == "publish down"
     assert lines[0]["at"] == AT
+    assert lines[1]["kind"] == AlertKind.STORE_ERROR.value

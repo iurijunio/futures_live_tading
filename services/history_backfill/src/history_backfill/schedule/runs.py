@@ -9,7 +9,7 @@ from domain.expiry import Contract
 
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.dependencies import DEPENDENCY_ERRORS
-from history_backfill.fetch import DayFetcher, FetchResult
+from history_backfill.fetch import DayFetcher, FetchOutcome, FetchResult
 from history_backfill.schedule.planner import RunDue, RunKind
 from history_backfill.store import AlertPublisher
 
@@ -22,11 +22,11 @@ class AlertReporter:
     clock: Callable[[], int]
 
     async def send(self, kind: AlertKind, key: ContractKey | None, day: str | None, detail: str) -> None:
-        try:
-            # Best effort: an alert outage must not replace the failure that caused it.
-            await self.alerts.send(kind, key, day, detail, self.clock())
-        except DEPENDENCY_ERRORS:  # swallow: the alert log was written; an outage must not mask it
-            return
+        await self.alerts.send_or_log(kind, key, day, detail, self.clock())
+
+
+def _is_good_answer(outcome: FetchOutcome) -> bool:
+    return outcome.unknown_contract or (outcome.complete and outcome.connected)
 
 
 class FetchObserver:
@@ -37,7 +37,7 @@ class FetchObserver:
         self.tries = tries
         self.last: FetchResult | None = None
         self.failures = 0
-        self.streak = 0  # failed requests in a row; any answer from the bridge ends the streak
+        self.streak = 0  # fetches in a row that were not a complete, connected answer or unknown_contract
 
     def reset(self) -> None:
         self.last = None
@@ -58,9 +58,7 @@ class FetchObserver:
         self.last = await self.fetcher.fetch(symbol, expiry, start, end)
         if self.bridge_unreachable:
             self.failures += 1
-            self.streak += 1
-        else:
-            self.streak = 0
+        self.streak = 0 if _is_good_answer(self.last.outcome) else self.streak + 1
         return self.last
 
 

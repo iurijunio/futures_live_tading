@@ -315,3 +315,31 @@ def test_bad_registry_stops_at_startup(
 
     assert run(config_path, market_dir) == 1
     assert any(item["event"] == "startup_failed" for item in logs(capsys))
+
+
+def test_a_stalled_initial_load_alerts_once_and_the_daily_run_still_goes_on(
+    config_path: Path,
+    market_dir: Path,
+    reference: ReferenceData,
+) -> None:
+    path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)))
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient(fail_attempts=3 * 3)  # three pending days, three tries each
+    pending = (DAY, date(2026, 4, 2), date(2026, 4, 6))  # ascending, as the store pages them
+    options = BusOptions(
+        status_days={(TEST_SYMBOL, TEST_EXPIRY): tuple(status_day(day, DayStatus.NO_DATA) for day in pending)}
+    )
+    bus = DailyBus(reference.registry, options)
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= 1),
+    )
+
+    assert result == 0
+    stalls = alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
+    assert len(stalls) == 1
+    assert stalls[0][1].trade_date == DAY.isoformat()
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]

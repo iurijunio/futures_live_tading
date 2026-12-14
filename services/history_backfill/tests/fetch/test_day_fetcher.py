@@ -6,7 +6,13 @@ from typing import cast
 
 import pytest
 from backfill_support import FIXED_NS, NS_PER_MINUTE, START_NS, TEST_EXPIRY, TEST_SYMBOL, bar, client_config
-from bridge_client import BridgeClient, BridgeClientError, FakeBridge, FakeConfig, HistoryBehavior
+from bridge_client import (
+    BridgeClient,
+    BridgeClientError,
+    FakeBridge,
+    FakeConfig,
+    HistoryBehavior,
+)
 from bridge_client.events import BridgeErrorEvent
 from contracts.bridge import BridgeErrorCode
 from contracts.reference import load_reference

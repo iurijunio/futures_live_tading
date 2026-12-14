@@ -5,9 +5,10 @@ from collections.abc import Iterable
 from contracts.bar_store import StatusDay
 from domain.bar_status import DayStatus
 
-# Statuses that mean the store already holds bars. Calendar statuses are left out on purpose:
-# they can stay unverified or unknown whatever is fetched, so they never prove that data exists.
-DATA_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.IN_PROGRESS})
+# Statuses the domain gives only when stored bars exist. IN_PROGRESS is not one of them: the domain
+# assigns it from the clock before it looks at bars. Calendar statuses are left out for the same
+# reason as before: they can stay unverified or unknown whatever is fetched.
+DATA_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.PARTIAL, DayStatus.COMPLETE})
 
 
 def holds_bars(days: Iterable[StatusDay]) -> bool:

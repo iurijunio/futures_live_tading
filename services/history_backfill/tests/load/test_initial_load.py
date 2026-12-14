@@ -37,7 +37,7 @@ class RunOptions:
     fetcher: LoadFetcher | None = None
     empty_days: frozenset[date] = frozenset()
     final_errors: frozenset[date] = frozenset()
-    publisher: AlertPublisher | FailingPublisher | None = None
+    publisher: AlertPublisher | None = None
 
 
 def contracts(reference: ReferenceData) -> dict[str, Contract]:
@@ -310,7 +310,7 @@ def test_failed_alert_publish_does_not_stop_the_load(load_reference: ReferenceDa
         statuses,
         RunOptions(
             earliest=ALL_DAYS_FLOOR,
-            publisher=FailingPublisher(),
+            publisher=AlertPublisher(FailingPublisher()),
             final_errors=frozenset({pending[0]}),
         ),
     )

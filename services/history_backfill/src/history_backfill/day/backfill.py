@@ -29,7 +29,6 @@ from domain.calendar import (
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
-from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import DayFetcher, FetchResult
 from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError, holds_bars
 
@@ -49,6 +48,7 @@ class DayResult:
     status: DayStatus | None = None
     error: StoreErrorCode | None = None
     empty: bool = False
+    unknown_open: bool = False  # the day stays open: the source's unknown answer contradicts the store
 
 
 class DayBackfill:
@@ -83,7 +83,7 @@ class DayBackfill:
         try:
             if result.outcome.unknown_contract and await self._holds_contract_data(contract):
                 await self._report_unknown_contract(key, day)
-                return DayResult(trade_date)
+                return DayResult(trade_date, unknown_open=True)
             await self._write(key, day, result.bars, record, force)
             reason = self._final_reason(result, close)
             if reason is not None:
@@ -124,17 +124,7 @@ class DayBackfill:
             "check the NinjaTrader instrument and trading hours"
         )
         log_event("day_skipped", contract=_fields(key), trade_date=day, reason="unknown_contract")
-        try:
-            await self.alerts.send(AlertKind.DAY_NOT_FINAL, key, day, detail, self.clock())
-        except (
-            DEPENDENCY_ERRORS
-        ) as publish_error:  # swallow: the alert log line is written; the day stays open
-            log_event(
-                "alert_publish_failed",
-                kind=AlertKind.DAY_NOT_FINAL.value,
-                trade_date=day,
-                detail=str(publish_error),
-            )
+        await self.alerts.send_or_log(AlertKind.DAY_NOT_FINAL, key, day, detail, self.clock())
 
     def _calendar(self, contract: Contract) -> tuple[WeeklySchedule, HolidayTable]:
         group = self.reference.registry.get(contract.symbol).calendar_group
@@ -178,15 +168,7 @@ class DayBackfill:
             code=exc.code.value,
             detail=detail,
         )
-        try:
-            await self.alerts.send(kind, key, day, detail, self.clock())
-        except Exception as publish_error:  # noqa: BLE001 - swallow: alerts optional; store result stands
-            log_event(
-                "alert_publish_failed",
-                kind=kind.value,
-                trade_date=day,
-                detail=str(publish_error),
-            )
+        await self.alerts.send_or_log(kind, key, day, detail, self.clock())
 
     @staticmethod
     def _fetch_record(result: FetchResult, start: int, end: int) -> FetchRecord:

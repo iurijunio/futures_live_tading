@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, date, datetime
 
+import pytest
 from backfill_support import TEST_SYMBOL, status_day
 from contracts.alerts import AlertKind
 from contracts.reference import ReferenceData
@@ -93,3 +94,27 @@ def test_unknown_contract_without_stored_bars_is_marked_final_without_alert(refe
     assert len(bus.finals) == 1
     assert bus.finals[0].trade_date == DAY.isoformat()
     assert bus.published == []
+
+
+@pytest.mark.parametrize("status", [DayStatus.IN_PROGRESS, DayStatus.NO_DATA])
+def test_a_status_that_does_not_prove_bars_leaves_the_contract_unheld(
+    reference: ReferenceData, status: DayStatus
+) -> None:
+    options = BusOptions(status_days={(TEST_SYMBOL, "2026-04"): (status_day(DAY, status),)})
+
+    bus, completed = _execute(reference, AFTER_EXPIRY, options)
+
+    assert completed
+    assert len(bus.finals) == 1
+    assert bus.published == []
+
+
+@pytest.mark.parametrize("status", [DayStatus.COMPLETE, DayStatus.PARTIAL, DayStatus.FINAL_WITH_GAPS])
+def test_a_status_that_proves_bars_holds_the_contract(reference: ReferenceData, status: DayStatus) -> None:
+    options = BusOptions(status_days={(TEST_SYMBOL, "2026-04"): (status_day(DAY, status),)})
+
+    bus, completed = _execute(reference, AFTER_EXPIRY, options)
+
+    assert completed
+    assert bus.finals == []
+    assert [alert.kind for _, alert in bus.published] == [AlertKind.DAY_NOT_FINAL]

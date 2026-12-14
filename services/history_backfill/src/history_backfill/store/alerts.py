@@ -7,6 +7,8 @@ from contracts.bar_store import ContractKey
 from contracts.subjects import ALERTS_HISTORY_BACKFILL
 from service_kit.logging import log_event
 
+from history_backfill.dependencies import DEPENDENCY_ERRORS
+
 
 class Publisher(Protocol):
     async def publish(self, subject: str, payload: bytes) -> None: ...
@@ -44,3 +46,22 @@ class AlertPublisher:
             at=at,
         )
         await self.bus.publish(ALERTS_HISTORY_BACKFILL, encode_alert(alert))
+
+    async def send_or_log(
+        self,
+        kind: AlertKind,
+        contract: ContractKey | None,
+        trade_date: str | None,
+        detail: str,
+        at: int,
+    ) -> None:
+        """Best effort: a bus outage must not replace the failure that caused the alert."""
+        try:
+            await self.send(kind, contract, trade_date, detail, at)
+        except DEPENDENCY_ERRORS as publish_error:  # logged here; the alert log line is already written
+            log_event(
+                "alert_publish_failed",
+                kind=kind.value,
+                trade_date=trade_date,
+                detail=str(publish_error),
+            )
