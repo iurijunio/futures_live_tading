@@ -376,7 +376,8 @@
         "history-backfill-run5-fixes",
         "history-backfill-run6-fixes"
       ],
-      "status": "open"
+      "status": "rejected",
+      "form": "covered by docs/features/005-history-backfill/ac18-runbook.md"
     }
   ],
   "version": 1
