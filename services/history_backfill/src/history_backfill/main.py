@@ -98,8 +98,8 @@ async def _serve(
     bridge_state = Connection()
 
     async def prepare() -> bool:
-        store_ready = await _connect_bus(bus, reporter, bus_state)
-        bridge_ready = await _connect_bridge(client, reporter, bridge_state)
+        store_ready = await connect_bus(bus, reporter, bus_state)
+        bridge_ready = await connect_bridge(client, reporter, bridge_state)
         return store_ready and bridge_ready
 
     def reset() -> None:
@@ -127,7 +127,7 @@ async def close_dependencies(client: BridgeLike, bus: BusLike) -> None:
             log_event("close_failed", error=str(exc))
 
 
-async def _connect_bus(bus: BusLike, reporter: AlertReporter, state: Connection) -> bool:
+async def connect_bus(bus: BusLike, reporter: AlertReporter, state: Connection) -> bool:
     if state.ready:
         return True
     try:
@@ -139,7 +139,7 @@ async def _connect_bus(bus: BusLike, reporter: AlertReporter, state: Connection)
         return False
 
 
-async def _connect_bridge(client: BridgeLike, reporter: AlertReporter, state: Connection) -> bool:
+async def connect_bridge(client: BridgeLike, reporter: AlertReporter, state: Connection) -> bool:
     if state.ready:
         return True
     try:

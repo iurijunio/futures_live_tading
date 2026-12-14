@@ -11,13 +11,12 @@ from typing import Protocol
 
 from contracts.bar_store import ContractKey, StatusReport
 from contracts.reference import ReferenceData, load_reference
+from history_backfill.config import DEFAULT_NATS_URL, DEFAULT_REQUEST_TIMEOUT
 from history_backfill.dependencies import DEPENDENCY_ERRORS
+from history_backfill.main import MARKET_DIR
 from history_backfill.store import NatsBus, StoreClient
 
-DEFAULT_NATS_URL = "nats://localhost:4222"  # static-ok: documented local default, overridden by --nats-url
-REQUEST_TIMEOUT = 30.0
 CONNECT_TIMEOUT = 5.0
-MARKET_DIR = Path(__file__).resolve().parents[1] / "config" / "market"
 
 
 async def _quiet_nats_error(_error: Exception) -> None:
@@ -81,7 +80,7 @@ async def run(
     clock: Callable[[], int] = time_ns,
 ) -> int:
     reference = load_reference(market_dir)
-    bus = bus_factory(args.nats_url, REQUEST_TIMEOUT)
+    bus = bus_factory(args.nats_url, DEFAULT_REQUEST_TIMEOUT)
     try:
         await asyncio.wait_for(bus.connect(**CONNECT_OPTIONS), timeout=CONNECT_TIMEOUT)
         await dump_status(bus, reference, args, clock)

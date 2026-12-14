@@ -40,6 +40,7 @@ class FetchObserver:
 
     def reset(self) -> None:
         self.last = None
+        self.failures = 0
 
     def take_failures(self) -> int:
         failures, self.failures = self.failures, 0

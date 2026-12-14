@@ -371,9 +371,10 @@
       "id": "2bcd09",
       "kind": "suggest",
       "text": "AC18 runbook from the repo root in PowerShell (no heredoc): `$env:NT_BRIDGE_TOKEN = \"<token>\"` in every terminal; terminal 1 `nats-server -c infra/nats/nats.conf`; terminal 2 `uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it connected in the live-bar wait; terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `uv run python -m history_backfill.main` started while terminal 2 is still connected. After the service logs `day_final` with `final` or `final_with_gaps` for a closed MNQ day, run `uv run python scripts/backfill_status.py --symbol MNQ --expiry <expiry> --from <first> --to <last>` and copy its `YYYY-MM-DD <status>` lines, the `day_final` JSON lines and the `PASS ...` lines from terminal 2 into `docs/features/005-history-backfill/evidence.md`, noting that terminal 2 stayed connected during the fetch.",
-      "count": 1,
+      "count": 2,
       "runs": [
-        "history-backfill-run5-fixes"
+        "history-backfill-run5-fixes",
+        "history-backfill-run6-fixes"
       ],
       "status": "open"
     }

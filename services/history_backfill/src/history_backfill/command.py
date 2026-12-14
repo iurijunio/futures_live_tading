@@ -26,9 +26,12 @@ from history_backfill.main import (
     STARTUP_ERRORS,
     BridgeLike,
     BusLike,
+    Connection,
     Dependencies,
     client_config,
     close_dependencies,
+    connect_bridge,
+    connect_bus,
 )
 from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
@@ -134,8 +137,10 @@ def build_runtime(context: CommandContext) -> CommandRuntime:
 async def run_range(context: CommandContext) -> int:
     runtime = build_runtime(context)
     try:
-        await runtime.bus.connect()
-        await runtime.bridge.connect()
+        if not await connect_bus(runtime.bus, runtime.runs.reporter, Connection()):
+            return 2
+        if not await connect_bridge(runtime.bridge, runtime.runs.reporter, Connection()):
+            return 2
         failed = False
         for day in trading_days(context):
             failed = await _run_day(runtime, context, day) or failed
