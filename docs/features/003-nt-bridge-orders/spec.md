@@ -1,7 +1,7 @@
 # Spec: nt-bridge-orders
 
 ## Why
-`sim-execution` needs to place orders and read positions in NinjaTrader. `nt-bridge` only moves data.
+`execution` needs to place orders and read positions in NinjaTrader. `nt-bridge` only moves data.
 
 ## What
 - The AddOn and client from `nt-bridge` gain orders: submit, modify and cancel market, limit, stop
@@ -31,6 +31,6 @@
   cancels an order. The owner runs it.
 
 ## Out of scope
-- Deciding what to trade, the order journal and reconciliation (`sim-execution`).
+- Deciding what to trade, the order journal and reconciliation (`execution`).
 - Risk limits and the kill switch (`risk-guard`).
 - Brackets/OCO and ATM strategies.

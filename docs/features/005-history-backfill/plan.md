@@ -17,6 +17,11 @@ Three runs, one implementer session each:
    `003-day-backfill`, then `004-initial-load`.
 3. `005-daily-runs`, then `006-manual-command`.
 
+Progress (2026-12-14): all seven tasks are done and reviewed on `feature/history-backfill`. The flow
+allows one implement stage per run, so tasks 003 to 006 each took their own run, plus bugfix runs for
+review leftovers; the last fix added `scripts/backfill_status.py`. Left: AC18 by the owner
+(`ac18-runbook.md`), then the merge into main.
+
 After run 3 the owner runs the service once against the real NT8 bridge and `bar_store` (AC18);
 `docs/features/005-history-backfill/evidence.md` holds the status report it prints.
 

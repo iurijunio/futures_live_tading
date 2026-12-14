@@ -25,7 +25,7 @@ Rules every agent follows in this project. Short, checkable, no wishes.
 - `packages/service_kit/` - runtime helpers that several services share and that are neither a
   format nor a domain rule (JSON-line logging today). Imports nothing from `services/`.
 - `services/<name>/` - one process per service (`bar_store`, `history_backfill`, `live_bars`,
-  `execution`, `risk_guard`, `strategy_runner`). A service imports `domain`, `contracts` and
+  `execution`, `risk_guard`, `strategy_runner`, `api_gateway`). A service imports `domain`, `contracts` and
   `service_kit`, and `bridge_client` when it talks to the bridge; never another service. Code two
   services need goes to one of these packages, never into a copy.
 - `bridge/ninjatrader/` - the C# AddOn and its protocol docs. It talks only the protocol defined in
