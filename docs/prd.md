@@ -39,5 +39,7 @@ and backtesting (they live in `dataframe_trading`), brokers other than NinjaTrad
 - [ ] live-bars - publishes closed 1-minute bars from the bridge to NATS
 - [ ] risk-guard - pre-trade limits, daily loss stop and a kill switch
 - [ ] strategy-runner - runs strategies on live bars and sends order intents through the risk guard
-- [ ] api-gateway - HTTP and WebSocket API for the frontend: queries, live streams, owner commands; orders go through risk-guard
+- [ ] api-gateway - HTTP and WebSocket API for the frontend: queries, live streams, owner commands; orders go through risk-guard. Must cover the history download: day status from
+  `bar_store`, the alerts, and a new query for where the initial load is or why it stopped
+  (today only in alerts and logs). Replaces `scripts/backfill_status.py`.
 - [ ] strategy-import - loads strategies exported from `dataframe_trading`
