@@ -26,7 +26,8 @@ def test_config_resolves_relative_paths_next_to_the_file(tmp_path: Path) -> None
     path.write_text(
         '[storage]\ndata_dir = "bars"\nkeep_generations = 2\n'
         "manifest_retries = 4\nmanifest_retry_delay = 0.01\n"
-        f"lock_timeout = {CUSTOM_LOCK_TIMEOUT}\n",
+        f"lock_timeout = {CUSTOM_LOCK_TIMEOUT}\n"
+        '[bus]\nnats_url = "nats://127.0.0.1:4222"\n',
         encoding="utf-8",
     )
 
@@ -43,4 +44,16 @@ def test_invalid_retention_is_named(tmp_path: Path) -> None:
     path.write_text('[storage]\ndata_dir = "bars"\nkeep_generations = 0\n', encoding="utf-8")
 
     with pytest.raises(ValueError, match=r"storage\.keep_generations"):
+        load_config(path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['[storage]\ndata_dir = "bars"\n', '[storage]\ndata_dir = "bars"\n[bus]\nnats_url = ""\n'],
+)
+def test_missing_or_empty_bus_url_is_named(text: str, tmp_path: Path) -> None:
+    path = tmp_path / "bar_store.toml"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"bus\.nats_url"):
         load_config(path)

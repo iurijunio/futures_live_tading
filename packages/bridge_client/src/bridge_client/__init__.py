@@ -14,6 +14,7 @@ from bridge_client.events import (
     FeedStatusEvent,
     GapEvent,
     LateTickEvent,
+    SessionLostEvent,
 )
 from bridge_client.fake import FakeBridge, FakeConfig, FakeConnection, HistoryBehavior
 from bridge_client.recovery import RecoveryOutcome
@@ -37,4 +38,5 @@ __all__ = [
     "HistoryIncompleteError",
     "LateTickEvent",
     "RecoveryOutcome",
+    "SessionLostEvent",
 ]

@@ -27,11 +27,12 @@ def parse_args() -> argparse.Namespace:
 
 
 async def main(args: argparse.Namespace) -> int:
+    print("check_bridge must run alone: the AddOn serves one client, so no service may be connected.")
     day = args.day or data.last_completed_session()
     expiry = args.expiry or data.front_expiry(day)
     roll = args.roll_start or (day - timedelta(days=40) if args.fake else None)
     check_data = data.build(day, args.symbol.upper(), expiry, roll)
-    host = os.environ.get("NT_BRIDGE_HOST", "127.0.0.1")
+    host = os.environ.get("NT_BRIDGE_HOST", "127.0.0.1")  # static-ok: local default, overridden by env
     token = "test-token" if args.fake else os.environ.get("NT_BRIDGE_TOKEN", "")
     port = 0 if args.fake else int(os.environ.get("NT_BRIDGE_PORT", "9090"))
     if not args.fake and not token:

@@ -378,6 +378,56 @@
       ],
       "status": "rejected",
       "form": "covered by docs/features/005-history-backfill/ac18-runbook.md"
+    },
+    {
+      "id": "0c687f",
+      "kind": "suggest",
+      "text": "Run one real check after this change: `node .flow/lib/cli.mjs` path unchanged; rerun the history backfill against the AddOn for `MNQ 2026-12` one day and read `history_failed` in the service log; it names the rejected bar check.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "dae18b",
+      "kind": "suggest",
+      "text": "Add the `_connection_lost` stale-connection guard (see BLOCKING) with a FakeBridge test.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "9a43c6",
+      "kind": "suggest",
+      "text": "If the AddOn is the one sending a symbol other than `MasterInstrument.Name`, that fix belongs in the AddOn (BridgeBar.cs:33); needs owner approval because the AddOn is out of this task's scope.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a85ce6",
+      "kind": "suggest",
+      "text": "Rerun AC18 following the new runbook order (check_bridge alone to exit, then the services). Look for `bridge_session_lost` in the service log; during the real run it should be absent if nothing else connects to the AddOn.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "6b043a",
+      "kind": "suggest",
+      "text": "Consider a service-side test for `bridge_session_lost` logging in services/history_backfill/tests/fetch/ (needs a takeover during a fetch).",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

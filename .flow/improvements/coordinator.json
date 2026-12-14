@@ -117,6 +117,66 @@
         "none"
       ],
       "status": "open"
+    },
+    {
+      "id": "1e7420",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) stopped mid-task on provider ECONNRESET after 3 retries; no report written (run history-backfill-ac18-fixes)",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "70ada5",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) hit provider ECONNRESET a second time after a resend; run history-backfill-ac18-fixes, no report",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "2b7289",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) ECONNRESET a third time with a fresh 2% context, again right after reading bridge-addon.log lines; likely provider or content, not context size",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "20c3a2",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) ECONNRESET a fourth time at 4.9% context, right after reading BridgeHistory.cs; provider fails repeatedly on this task",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "e1f76e",
+      "kind": "error",
+      "text": "bugfix start reopens the standing session as followUpOf the previous dispatch and keeps its agent/model (hy4-flash) even after roles.implementer.model changed to deepseek-v4-pro; a model change cannot reach bugfix runs without touching bugfix-session.json",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "5201b0",
+      "kind": "error",
+      "text": "implementer ECONNRESET also on opencode-go/deepseek-v4.1-flash in a fresh session at 5% context; not model-specific; same pi client and provider path",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry5"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

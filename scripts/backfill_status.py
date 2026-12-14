@@ -11,7 +11,7 @@ from typing import Protocol
 
 from contracts.bar_store import ContractKey, StatusReport
 from contracts.reference import ReferenceData, load_reference
-from history_backfill.config import DEFAULT_NATS_URL, DEFAULT_REQUEST_TIMEOUT
+from history_backfill.config import DEFAULT_REQUEST_TIMEOUT, load_nats_url
 from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.main import MARKET_DIR
 from history_backfill.store import NatsBus, StoreClient
@@ -49,7 +49,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--to", dest="last", required=True, type=date.fromisoformat, help="last day YYYY-MM-DD"
     )
-    parser.add_argument("--nats-url", default=DEFAULT_NATS_URL, help="NATS endpoint")
+    parser.add_argument(
+        "--nats-url",
+        default=None,
+        help="NATS endpoint; default is store.nats_url in history_backfill.toml",
+    )
     return parser.parse_args(argv)
 
 
@@ -79,8 +83,13 @@ async def run(
     market_dir: Path = MARKET_DIR,
     clock: Callable[[], int] = time_ns,
 ) -> int:
+    try:
+        nats_url = args.nats_url or load_nats_url()
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     reference = load_reference(market_dir)
-    bus = bus_factory(args.nats_url, DEFAULT_REQUEST_TIMEOUT)
+    bus = bus_factory(nats_url, DEFAULT_REQUEST_TIMEOUT)
     try:
         await asyncio.wait_for(bus.connect(**CONNECT_OPTIONS), timeout=CONNECT_TIMEOUT)
         await dump_status(bus, reference, args, clock)

@@ -292,6 +292,36 @@
         "history-backfill-run5-fixes"
       ],
       "status": "open"
+    },
+    {
+      "id": "276a7f",
+      "kind": "suggest",
+      "text": "Document in the AC18 runbook (and in scripts/check_bridge.py output) that the AddOn serves one client: never run check_bridge while a service is connected.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "98a476",
+      "kind": "suggest",
+      "text": "Log in the bridge client when an established session is closed by the peer (with reconnect count), so a session takeover is visible in the service log.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d3588c",
+      "kind": "suggest",
+      "text": "Add the missing `.flow/skills/architecture-review.md` or drop it from the reviewer task template.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

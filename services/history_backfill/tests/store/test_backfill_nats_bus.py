@@ -34,7 +34,7 @@ def test_bus_connects_requests_publishes_and_drains(monkeypatch: pytest.MonkeyPa
             return client
 
         monkeypatch.setattr("history_backfill.store.nats_bus.nats.connect", connect)
-        bus = NatsBus("nats://localhost:4222", 1.5)
+        bus = NatsBus("nats://127.0.0.1:4222", 1.5)
         await bus.connect()
 
         assert await bus.request("bar_store.write", b"request") == b"reply"
@@ -53,6 +53,6 @@ def test_bus_connects_requests_publishes_and_drains(monkeypatch: pytest.MonkeyPa
 def test_bus_without_a_connection_fails_loudly() -> None:
     async def scenario() -> None:
         with pytest.raises(RuntimeError, match="not connected"):
-            await NatsBus("nats://localhost:4222", 1.0).request("bar_store.write", b"request")
+            await NatsBus("nats://127.0.0.1:4222", 1.0).request("bar_store.write", b"request")
 
     asyncio.run(scenario())

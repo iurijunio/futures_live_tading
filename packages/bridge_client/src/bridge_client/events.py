@@ -38,4 +38,12 @@ class BridgeErrorEvent:
     request_id: int | None = None
 
 
-BridgeEvent = BarEvent | LateTickEvent | GapEvent | FeedStatusEvent | BridgeErrorEvent
+@dataclass(frozen=True, slots=True)
+class SessionLostEvent:
+    """An established session ended while the client was running; `reconnects` counts re-opens so far."""
+
+    reconnects: int
+    detail: str
+
+
+BridgeEvent = BarEvent | LateTickEvent | GapEvent | FeedStatusEvent | BridgeErrorEvent | SessionLostEvent

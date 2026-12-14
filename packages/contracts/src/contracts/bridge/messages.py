@@ -128,12 +128,13 @@ def encode_message(message: BridgeMessage, registry: Registry) -> bytes:
     return msgspec.json.encode(message)
 
 
-def decode_message(payload: bytes, registry: Registry) -> BridgeMessage:
+def decode_message(payload: bytes, registry: Registry, *, validate_bars: bool = True) -> BridgeMessage:
     header = msgspec.json.decode(payload, type=BridgeHeader)
     if header.protocol_version != PROTOCOL_VERSION:
         raise UnknownProtocolVersionError(header.protocol_version)
     if header.type not in MESSAGE_TYPES:
         raise UnknownMessageTypeError(header.type)
     message = msgspec.json.decode(payload, type=BridgeMessage)
-    validate_message_bars(message, registry)
+    if validate_bars:
+        validate_message_bars(message, registry)
     return message

@@ -43,7 +43,7 @@ def test_broken_holiday_row_stops_start(tmp_path: Path, capsys: pytest.CaptureFi
     )
     config_path = tmp_path / "bar_store.toml"
     config_path.write_text(
-        '[storage]\ndata_dir = "data"\n[bus]\nnats_url = "nats://localhost:4222"\n',
+        '[storage]\ndata_dir = "data"\n[bus]\nnats_url = "nats://127.0.0.1:4222"\n',
         encoding="utf-8",
     )
 

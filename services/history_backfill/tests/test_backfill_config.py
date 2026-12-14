@@ -7,13 +7,13 @@ from history_backfill.config import (
     DEFAULT_FIRST_WAIT,
     DEFAULT_HISTORY_TIMEOUT,
     DEFAULT_HOST,
-    DEFAULT_NATS_URL,
     DEFAULT_PORT,
     DEFAULT_REQUEST_TIMEOUT,
     DEFAULT_SECOND_HOURS,
     DEFAULT_TRIES,
     TOKEN_ENV,
     load_config,
+    load_nats_url,
 )
 
 CUSTOM_HOST = "bridge-host"
@@ -22,6 +22,7 @@ CUSTOM_TIMEOUT = 1.5
 CUSTOM_TRIES = 4
 CUSTOM_MINUTES = 10
 CUSTOM_SECONDS = CUSTOM_MINUTES * 60
+VALID_STORE = '[store]\nnats_url = "nats://127.0.0.1:4222"'
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +36,7 @@ def test_defaults_come_from_the_service_file() -> None:
     assert config.bridge.host == DEFAULT_HOST
     assert config.bridge.port == DEFAULT_PORT
     assert config.bridge.history_timeout == DEFAULT_HISTORY_TIMEOUT
-    assert config.store.nats_url == DEFAULT_NATS_URL
+    assert config.store.nats_url == "nats://127.0.0.1:4222"
     assert config.store.request_timeout == DEFAULT_REQUEST_TIMEOUT
     assert (config.retry.first_wait, config.retry.factor, config.retry.tries) == (
         DEFAULT_FIRST_WAIT,
@@ -77,7 +78,7 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
         ("bridge.port", "[bridge]\nport = 0\n"),
         ("bridge.history_timeout", "[bridge]\nhistory_timeout = 0\n"),
         ("store.nats_url", '[store]\nnats_url = "http://bus"\n'),
-        ("store.request_timeout", "[store]\nrequest_timeout = 0\n"),
+        ("store.request_timeout", "request_timeout = 0\n"),
         ("retry.first_wait", "[retry]\nfirst_wait = -1\n"),
         ("retry.factor", "[retry]\nfactor = 0.5\n"),
         ("retry.tries", "[retry]\ntries = 0\n"),
@@ -88,10 +89,30 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
 )
 def test_invalid_value_names_its_key(key: str, text: str, tmp_path: Path) -> None:
     path = tmp_path / "history_backfill.toml"
-    path.write_text(text, encoding="utf-8")
+    valid_store = "" if key == "store.nats_url" else f"{VALID_STORE}\n"
+    path.write_text(valid_store + text, encoding="utf-8")
 
     with pytest.raises(ValueError, match=key.replace(".", r"\.")):
         load_config(path)
+
+
+@pytest.mark.parametrize("text", ["", "[store]\nrequest_timeout = 5.0\n"])
+def test_missing_nats_url_names_its_key(text: str, tmp_path: Path) -> None:
+    path = tmp_path / "history_backfill.toml"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"store\.nats_url is required"):
+        load_config(path)
+    with pytest.raises(ValueError, match=r"store\.nats_url is required"):
+        load_nats_url(path)
+
+
+def test_load_nats_url_reads_only_the_bus_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(TOKEN_ENV, raising=False)
+    path = tmp_path / "history_backfill.toml"
+    path.write_text('[store]\nnats_url = "nats://bus:4222"\n', encoding="utf-8")
+
+    assert load_nats_url(path) == "nats://bus:4222"
 
 
 def test_missing_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

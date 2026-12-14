@@ -4,10 +4,11 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 
 from bridge_client import BridgeClient, BridgeClientError
-from bridge_client.events import BridgeErrorEvent, BridgeEvent, FeedStatusEvent
+from bridge_client.events import BridgeErrorEvent, BridgeEvent, FeedStatusEvent, SessionLostEvent
 from contracts.bars import BarMessage
 from contracts.bridge import BridgeErrorCode
 from domain.bars import NS_PER_MINUTE
+from service_kit.logging import log_event
 
 from history_backfill.config import RetryConfig
 from history_backfill.fetch.models import FetchOutcome, FetchResult
@@ -66,7 +67,8 @@ class DayFetcher:
         try:
             bars = await self.client.history(symbol, expiry, start, end)
             complete = True
-        except BridgeClientError:
+        except BridgeClientError as exc:
+            log_event("history_failed", symbol=symbol, expiry=expiry, attempt=attempt, error=str(exc))
             connected_before = False
         connected_after = _is_connected(self._drain_events()) and complete
         outcome = FetchOutcome(
@@ -82,9 +84,12 @@ class DayFetcher:
         events: list[BridgeEvent] = []
         while True:
             try:
-                events.append(self.client.events.get_nowait())
+                event = self.client.events.get_nowait()
             except asyncio.QueueEmpty:
                 return events
+            if isinstance(event, SessionLostEvent):
+                log_event("bridge_session_lost", reconnects=event.reconnects, detail=event.detail)
+            events.append(event)
 
     @staticmethod
     def _settled(result: FetchResult, start: int, end: int) -> bool:

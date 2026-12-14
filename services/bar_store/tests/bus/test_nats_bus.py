@@ -44,7 +44,7 @@ def test_nats_bus_subscribes_to_every_subject(
     client = FakeClient()
 
     async def connect(url: str) -> FakeClient:
-        assert url == "nats://localhost:4222"
+        assert url == "nats://127.0.0.1:4222"
         return client
 
     async def stop(_seconds: float) -> None:
@@ -54,7 +54,7 @@ def test_nats_bus_subscribes_to_every_subject(
     monkeypatch.setattr(nats_bus.asyncio, "sleep", stop)
 
     with pytest.raises(StopServiceError):
-        asyncio.run(nats_bus.NatsBus(service.handlers, "nats://localhost:4222").serve())
+        asyncio.run(nats_bus.NatsBus(service.handlers, "nats://127.0.0.1:4222").serve())
 
     assert tuple(client.subjects) == EXPECTED
     assert client.drained is True

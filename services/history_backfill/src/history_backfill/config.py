@@ -15,7 +15,6 @@ DEFAULT_HOST = "127.0.0.1"  # static-ok: local default, overridden by the config
 DEFAULT_PORT = 9090
 MAX_PORT = 65535
 DEFAULT_HISTORY_TIMEOUT = 60.0
-DEFAULT_NATS_URL = "nats://localhost:4222"  # static-ok: local default, overridden by the config file
 DEFAULT_REQUEST_TIMEOUT = 30.0
 DEFAULT_FIRST_WAIT = 1.0
 DEFAULT_FACTOR = 2.0
@@ -33,7 +32,7 @@ class BridgeConfig:
 
 @dataclass(frozen=True, slots=True)
 class StoreConfig:
-    nats_url: str = DEFAULT_NATS_URL
+    nats_url: str
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT
 
 
@@ -65,6 +64,13 @@ class BackfillConfig:
     token: str
 
 
+def load_nats_url(path: Path = DEFAULT_CONFIG_FILE) -> str:
+    """The bus endpoint alone, for tools that do not need the bridge token."""
+    with path.open("rb") as stream:
+        raw = tomllib.load(stream)
+    return _nats_url(path, raw.get("store", {}))
+
+
 def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
     with path.open("rb") as stream:
         raw = tomllib.load(stream)
@@ -79,7 +85,7 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
             history_timeout=bridge.get("history_timeout", DEFAULT_HISTORY_TIMEOUT),
         ),
         store=StoreConfig(
-            nats_url=store.get("nats_url", DEFAULT_NATS_URL),
+            nats_url=_nats_url(path, store),
             request_timeout=store.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
         ),
         retry=RetryConfig(
@@ -110,6 +116,15 @@ def _earliest(path: Path, raw: Mapping[str, Any]) -> Mapping[str, date]:
     return result
 
 
+def _nats_url(path: Path, store: Mapping[str, Any]) -> str:
+    if "nats_url" not in store:
+        raise ValueError(f"{path}: store.nats_url is required")
+    url = store["nats_url"]
+    if not isinstance(url, str) or not url.startswith("nats://"):
+        raise ValueError(f"{path}: store.nats_url must start with nats://")
+    return url
+
+
 def _validate(path: Path, config: BackfillConfig) -> None:
     _validate_endpoints(path, config)
     _validate_timing(path, config)
@@ -124,8 +139,6 @@ def _validate_endpoints(path: Path, config: BackfillConfig) -> None:
         raise ValueError(f"{path}: bridge.port must be between 1 and {MAX_PORT}")
     if config.bridge.history_timeout <= 0:
         raise ValueError(f"{path}: bridge.history_timeout must be positive")
-    if not config.store.nats_url.startswith("nats://"):
-        raise ValueError(f"{path}: store.nats_url must start with nats://")
     if config.store.request_timeout <= 0:
         raise ValueError(f"{path}: store.request_timeout must be positive")
 

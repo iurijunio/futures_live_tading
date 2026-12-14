@@ -10,15 +10,16 @@
   "version": 2,
   "roles": {
     "coordinator": {
-      "agent": "claude"
+      "agent": "claude",
+      "model": "opus"
     },
     "implementer": {
-      "agent": "pi",
-      "model": "opencode-go/hy4-flash"
+      "agent": "claude",
+      "model": "haiku"
     },
     "reviewer": {
-      "agent": "pi",
-      "model": "opencode-go/deepseek-v4.1-flash"
+      "agent": "claude",
+      "model": "sonnet"
     },
     "researcher": {
       "agent": "claude",

@@ -240,7 +240,7 @@ port = 9090
 history_timeout = 0.5
 
 [store]
-nats_url = "nats://localhost:4222"
+nats_url = "nats://127.0.0.1:4222"
 request_timeout = 0.5
 
 [retry]
