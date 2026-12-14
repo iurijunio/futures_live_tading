@@ -16,10 +16,11 @@ from service_kit.logging import log_event
 
 from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, load_config
 from history_backfill.day import DayBackfill
+from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import DayFetcher
 from history_backfill.load import InitialLoad, LoadPlanner
 from history_backfill.schedule import AlertReporter, DailyPlanner, DailyRuns, FetchObserver
-from history_backfill.store import DEPENDENCY_ERRORS, AlertPublisher, NatsBus, StoreClient
+from history_backfill.store import AlertPublisher, NatsBus, StoreClient
 
 MARKET_DIR = Path(__file__).resolve().parents[4] / "config" / "market"
 NS_PER_SECOND = 1_000_000_000
@@ -92,7 +93,7 @@ async def _serve(
 ) -> None:
     bus = deps.bus_factory(config.store.nats_url, config.store.request_timeout)
     reporter = AlertReporter(AlertPublisher(bus), deps.clock)
-    client = deps.bridge_factory(_client_config(config, market_dir, deps.clock))
+    client = deps.bridge_factory(client_config(config, market_dir, deps.clock))
     bus_state = Connection()
     bridge_state = Connection()
 
@@ -115,10 +116,10 @@ async def _serve(
         runtime = Runtime(deps.clock, deps.sleep, prepare, reset, deps.stop)
         await Service(load, DailyPlanner(reference, config.schedule), runs, runtime).run()
     finally:
-        await _close(client, bus)
+        await close_dependencies(client, bus)
 
 
-async def _close(client: BridgeLike, bus: BusLike) -> None:
+async def close_dependencies(client: BridgeLike, bus: BusLike) -> None:
     for close in (client.close, bus.close):
         try:
             await close()
@@ -150,7 +151,7 @@ async def _connect_bridge(client: BridgeLike, reporter: AlertReporter, state: Co
         return False
 
 
-def _client_config(config: BackfillConfig, market_dir: Path, clock: Callable[[], int]) -> ClientConfig:
+def client_config(config: BackfillConfig, market_dir: Path, clock: Callable[[], int]) -> ClientConfig:
     return ClientConfig(
         token=config.token,
         host=config.bridge.host,
@@ -188,12 +189,10 @@ class Service:
             done_at = dues[0].at
             if not await self.runtime.prepare():
                 continue
-            success = True
             for due in dues:
                 if not await self.runs.execute(due):
-                    success = False
-            if not success:
-                self.runtime.reset()
+                    self.runtime.reset()
+                    break
 
     async def _initial(self) -> None:
         if not await self.runtime.prepare():

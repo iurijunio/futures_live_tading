@@ -3,7 +3,7 @@
 Downloads one-minute history from NinjaTrader through `bridge_client` and writes it to `bar_store`
 over NATS. The shared base holds configuration, JSON logging, the store client, the alert publisher
 and the retrying day fetcher. `load` drives the initial load; `schedule` drives the after-close and
-second runs; `main.py` runs them in one loop. The manual command is added in a later task.
+second runs; `main.py` runs them in one loop; `command.py` runs a manual range.
 
 ## Running
 
@@ -17,6 +17,21 @@ The token is read only from `NT_BRIDGE_TOKEN`; startup exits with an error if it
 config or registry value is invalid. Once the initial load is done the loop sleeps to each group's
 after-close and second run. A bridge or NATS outage is logged and alerted and the failed run stays
 pending; the loop never exits for either. Stop it with Ctrl+C.
+
+## Manual range
+
+The command fetches every trading day in an inclusive range for one registry contract and applies
+the same write and final-mark rules as the service. It can run while the service is running. Use
+`--force` only when the owner decides a `final_day_guard` refusal must be overridden:
+
+```sh
+NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.command \
+  --symbol MNQ --expiry 2026-09 --from 2026-08-03 --to 2026-08-07 [--force]
+```
+
+An unknown symbol, an expiry the registry does not generate, or a reversed range prints an error
+naming the argument and exits with code 2. A store error on any day is logged and alerted; the
+command finishes the range and exits with code 1.
 
 ## Configuration
 

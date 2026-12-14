@@ -346,6 +346,16 @@
         "history-backfill-run3"
       ],
       "status": "open"
+    },
+    {
+      "id": "d8c9a4",
+      "kind": "suggest",
+      "text": "AC18, from the repo root: terminal 1 `uv sync` then `nats-server -c infra/nats/nats.conf`; terminal 2 `NT_BRIDGE_TOKEN=<token> uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it waiting in the live-bar check (it derives the recent session day and expiry); terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.main`. Start terminal 4 while terminal 2 is still connected. After the service logs `day_final`, print the store's closed-day statuses:",
+      "count": 1,
+      "runs": [
+        "history-backfill-run5"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

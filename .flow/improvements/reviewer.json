@@ -272,6 +272,16 @@
         "history-backfill-run4-fixes"
       ],
       "status": "open"
+    },
+    {
+      "id": "8e6445",
+      "kind": "suggest",
+      "text": "AC18 runbook, from the repo root: terminal 1 `uv sync` then `nats-server -c infra/nats/nats.conf`; terminal 2 `NT_BRIDGE_TOKEN=<token> uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it connected in the live-bar wait; terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.main` started while terminal 2 is still connected. After the service logs `day_final`, print the closed-day statuses and copy the evidence:",
+      "count": 1,
+      "runs": [
+        "history-backfill-run5"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

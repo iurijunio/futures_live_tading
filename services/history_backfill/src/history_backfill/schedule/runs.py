@@ -8,9 +8,10 @@ from contracts.bar_store import ContractKey
 from domain.expiry import Contract
 
 from history_backfill.day import DayBackfill, DayResult
+from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import DayFetcher, FetchResult
 from history_backfill.schedule.planner import RunDue, RunKind
-from history_backfill.store import DEPENDENCY_ERRORS, AlertPublisher
+from history_backfill.store import AlertPublisher
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +25,7 @@ class AlertReporter:
         try:
             # Best effort: an alert outage must not replace the failure that caused it.
             await self.alerts.send(kind, key, day, detail, self.clock())
-        except DEPENDENCY_ERRORS:  # swallow: the next run picks up the same day
+        except DEPENDENCY_ERRORS:  # swallow: the alert log was written; an outage must not mask it
             return
 
 

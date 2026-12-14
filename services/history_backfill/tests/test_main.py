@@ -133,6 +133,27 @@ def test_groups_sharing_a_close_both_run_at_that_close(tmp_path: Path, config_pa
     assert sleep.calls[0] == pytest.approx(1.0)
 
 
+def test_tied_dues_retry_a_down_bridge_only_at_the_next_due(tmp_path: Path, config_path: Path) -> None:
+    market_dir = tmp_path / "market"
+    reference = make_shared_close_market(market_dir)
+    clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)) - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bridge = FakeBridgeClient(fail_attempts=3)
+    bus = DailyBus(reference.registry)
+
+    result = run(
+        config_path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= GROUPS),
+    )
+
+    assert result == 0
+    assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
+    assert [item[0] for item in bridge.calls] == ["TSTA"] * 4 + ["TSTB"]
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * 2
+    assert sleep.calls == pytest.approx([1.0, 0.5, 1.0, next_due_gap(reference) - 1.5], abs=0.01)
+
+
 def test_initial_load_then_second_run_corrects_a_changed_bar(
     tmp_path: Path, config_path: Path, market_dir: Path, reference: ReferenceData
 ) -> None:
@@ -233,7 +254,7 @@ def test_bridge_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
     assert bridge.calls[3] == bridge.calls[0]
     assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
-    assert sleep.calls[-1] == pytest.approx(next_due_gap(reference), abs=2.0)
+    assert sleep.calls == pytest.approx([1.0, 0.5, 1.0, next_due_gap(reference) - 1.5], abs=0.01)
     alert_lines = [
         item
         for item in logs(capsys)
@@ -265,7 +286,7 @@ def test_nats_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     assert len(alerts(bus, AlertKind.STORE_UNREACHABLE)) == 1
     assert bridge.calls[1] == bridge.calls[0]
     assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
-    assert sleep.calls[-1] == pytest.approx(next_due_gap(reference), abs=2.0)
+    assert sleep.calls == pytest.approx([1.0, next_due_gap(reference)], abs=0.01)
     alert_lines = [
         item
         for item in logs(capsys)
