@@ -7,6 +7,9 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE_GLOBS = ("packages/*/src/**/*.py", "services/*/src/**/*.py")
 PATTERNS = {
     "def log_event": re.compile(r"^\s*def log_event\b"),
+    "def to_ns": re.compile(r"^\s*def to_ns\b"),
+    "EPOCH =": re.compile(r"^EPOCH(?:\s*:\s*[^=]+)?\s*="),
+    "NS_PER_MICROSECOND =": re.compile(r"^NS_PER_MICROSECOND(?:\s*:\s*int)?\s*="),
     "NS_PER_MINUTE =": re.compile(r"^NS_PER_MINUTE(?:\s*:\s*int)?\s*="),
     "class MessageHeader": re.compile(r"^\s*class MessageHeader\b"),
 }
@@ -37,8 +40,11 @@ def test_each_shared_definition_exists_once() -> None:
 
 
 def test_definition_pattern_matches_an_annotated_assignment() -> None:
-    pattern = PATTERNS["NS_PER_MINUTE ="]
-
-    assert pattern.search("NS_PER_MINUTE = 60_000_000_000")
-    assert pattern.search("NS_PER_MINUTE: int = 60_000_000_000")
-    assert not pattern.search("ns_per_minute = 60_000_000_000")
+    for name, assignment in (
+        ("EPOCH =", "EPOCH: datetime = datetime(1970, 1, 1, tzinfo=UTC)"),
+        ("NS_PER_MICROSECOND =", "NS_PER_MICROSECOND: int = 1_000"),
+        ("NS_PER_MINUTE =", "NS_PER_MINUTE: int = 60_000_000_000"),
+    ):
+        pattern = PATTERNS[name]
+        assert pattern.search(assignment), name
+        assert not pattern.search(f"_{assignment}"), name

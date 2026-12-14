@@ -17,10 +17,8 @@ from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.store import StoreClient
 
 FINAL_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.FINAL_NO_DATA})
-NON_TRADING_STATUSES = frozenset(
-    {DayStatus.CLOSED, DayStatus.NOT_LISTED, DayStatus.EXPIRED, DayStatus.IN_PROGRESS}
-)
-SKIPPED_STATUSES = FINAL_STATUSES | NON_TRADING_STATUSES
+NON_TRADING_STATUSES = frozenset({DayStatus.CLOSED, DayStatus.NOT_LISTED, DayStatus.EXPIRED})
+SKIPPED_STATUSES = FINAL_STATUSES | NON_TRADING_STATUSES | frozenset({DayStatus.IN_PROGRESS})
 
 
 @dataclass(frozen=True, slots=True)

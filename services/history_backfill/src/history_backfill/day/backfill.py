@@ -135,13 +135,13 @@ class DayBackfill:
         )
         try:
             await self.alerts.send(kind, key, day, detail, self.clock())
-        except Exception as publish_error:  # noqa: BLE001 - any bus failure leaves the store result intact
+        except Exception as publish_error:  # noqa: BLE001 - swallow: alerts optional; store result stands
             log_event(
                 "alert_publish_failed",
                 kind=kind.value,
                 trade_date=day,
                 detail=str(publish_error),
-            )  # swallow: alerts are optional; the store error still becomes a DayResult
+            )
 
     @staticmethod
     def _fetch_record(result: FetchResult, start: int, end: int) -> FetchRecord:

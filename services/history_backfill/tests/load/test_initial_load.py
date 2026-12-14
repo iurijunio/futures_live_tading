@@ -151,6 +151,28 @@ def test_contract_final_without_bars_stops_older_contracts(load_reference: Refer
     assert [item.contract.expiry for item in bus.status_requests] == ["2026-04"]
 
 
+def test_in_progress_day_does_not_stop_the_walk(load_reference: ReferenceData) -> None:
+    open_day = date(2026, 4, 7)
+    statuses = statuses_for(
+        load_reference,
+        {
+            "2026-04": lambda day: (
+                DayStatus.IN_PROGRESS
+                if day == open_day
+                else DayStatus.CLOSED
+                if day == date(2026, 4, 3)
+                else DayStatus.FINAL_NO_DATA
+            ),
+            "2026-01": lambda _day: DayStatus.NO_DATA,
+        },
+    )
+
+    bus, fetcher = run_load(load_reference, statuses, RunOptions(earliest=ALL_DAYS_FLOOR))
+
+    assert any(item.contract.expiry == "2026-01" for item in bus.status_requests)
+    assert fetcher.calls and all(call[1] == "2026-01" for call in fetcher.calls)
+
+
 def test_contract_fetched_empty_stops_older_contracts(load_reference: ReferenceData) -> None:
     statuses = statuses_for(
         load_reference,

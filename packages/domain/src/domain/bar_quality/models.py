@@ -1,14 +1,11 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Protocol
 
-from domain.bars import NS_PER_MINUTE
+from domain.bars import EPOCH, NS_PER_MICROSECOND, NS_PER_MINUTE
 from domain.calendar import HolidayTable, WeeklySchedule
 
-NS_PER_MICROSECOND = 1_000
 MINUTES_PER_DAY = 1_440
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 __all__ = [
     "EPOCH",

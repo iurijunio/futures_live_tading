@@ -11,12 +11,12 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from contracts.bar_files import TABLE_NAMES, TABLE_SCHEMAS, TableName
 from domain.bar_quality import QualityBar
+from domain.bars import EPOCH
 
 from bar_store.batch_write.context import batch_minutes
 from bar_store.batch_write.models import ContractContext
 from bar_store.storage import BarStore
 
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NS_FIELDS: dict[TableName, tuple[str, ...]] = {
     TableName.BARS: ("ts", "written_at"),
     TableName.FETCH_RECORDS: ("requested_start", "requested_end", "fetched_at"),

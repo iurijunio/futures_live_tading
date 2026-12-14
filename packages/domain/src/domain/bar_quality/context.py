@@ -1,13 +1,7 @@
 from datetime import date, datetime, time, timedelta
 
-from domain.bar_quality.models import (
-    EPOCH,
-    MINUTES_PER_DAY,
-    NS_PER_MICROSECOND,
-    NS_PER_MINUTE,
-    CalendarMismatch,
-    QualityContext,
-)
+from domain.bar_quality.models import MINUTES_PER_DAY, NS_PER_MINUTE, CalendarMismatch, QualityContext
+from domain.bars import EPOCH, NS_PER_MICROSECOND
 from domain.calendar import HolidayKind, WeeklySchedule, trading_day
 
 WEEKLY_SOURCE = "weekly_schedule"
