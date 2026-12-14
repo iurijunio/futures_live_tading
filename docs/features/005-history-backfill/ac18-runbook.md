@@ -1,30 +1,25 @@
-# AC18 runbook: history-backfill against the real NT8 bridge and bar_store
+# Real test of history-backfill (AC18)
 
-The owner runs this once on Windows with NinjaTrader 8 open and the AddOn loaded. Every command runs in PowerShell
-from the repo root. If `uv` is not on PATH, use `& "$env:APPDATA\Python\Python313\Scripts\uv.exe"` in its place.
+Goal: check that the service downloads real history from NinjaTrader, stores it, and marks finished days as final.
 
-## Before
-- `uv sync`
-- In each terminal that talks to the bridge (2 and 4): `$env:NT_BRIDGE_TOKEN = "<token>"`
+## You need
+- NinjaTrader 8 open, with the bridge AddOn on.
+- The bridge token from `Documents\NinjaTrader 8\bridge-addon.json`.
+- `nats-server` installed (version 2.15.3).
 
-## Terminals
-1. NATS: `nats-server -c infra/nats/nats.conf`
-2. Bridge check, left connected: `uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900`.
-   Leave it waiting in the live-bar check. It prints the session day and expiry it uses.
-3. Store: `uv run --package bar_store python -m bar_store.main`
-4. Service, started while terminal 2 is still connected: `uv run python -m history_backfill.main`
+## Steps
+Open four PowerShell windows in the project folder. In windows 2 and 4, first set the token:
+`$env:NT_BRIDGE_TOKEN = "<token>"`
 
-## Check
-Wait until terminal 4 logs `day_final` with `final` or `final_with_gaps` for a closed MNQ day. Then:
+1. Window 1, the message bus: `nats-server -c infra/nats/nats.conf`
+2. Window 2, the bridge check (keep it open): `uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900`
+3. Window 3, the bar storage: `uv run --package bar_store python -m bar_store.main`
+4. Window 4, the service: `uv run python -m history_backfill.main`
 
-```powershell
-uv run python scripts/backfill_status.py --symbol MNQ --expiry <expiry> --from <first day> --to <last day>
-```
+## How to know it worked
+- Window 2 prints `PASS` lines and no `FAIL`.
+- Window 4 prints `day_final` lines for recent MNQ days.
+- This prints `final` for each finished day:
+  `uv run python scripts/backfill_status.py --symbol MNQ --expiry <YYYY-MM> --from <first day> --to <last day>`
 
-It prints one `YYYY-MM-DD <status>` line per day. It exits 2 with `error: NATS is unreachable` if terminal 1 is down.
-
-## What to copy into `evidence.md` (same folder)
-- The `PASS ...` lines from terminal 2.
-- The `day_final` JSON lines from terminal 4 for MNQ.
-- The status lines from `backfill_status.py`.
-- One line saying terminal 2 stayed connected while terminal 4 fetched (two bridge clients at once).
+Close the windows with Ctrl+C when done.
