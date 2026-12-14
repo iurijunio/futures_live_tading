@@ -15,31 +15,35 @@ class InitialLoad:
         self.planner = planner
         self.backfill = backfill
         self.watch = watch
-        self.fault = False  # a day stayed open because the source's unknown answer contradicts the store
+        self.fault = False  # a trading contract answered unknown: a setup fault for the current symbol
 
     async def run(self) -> bool:
-        """False when the load stopped early (bridge down or setup fault); the next start resumes it."""
-        self.fault = False
+        """False when the bridge stopped the whole load; the next start resumes it.
+
+        A setup fault stops only the symbol it happened on: the bridge is shared, the setup is not.
+        """
         for symbol in self.planner.symbols():
-            for contract in self.planner.contracts(symbol):
-                plan = await self.planner.plan(contract)
-                if plan.empty:
-                    break
-                if await self._backfill_empty(contract, plan):
-                    break
-                if self._halted():
-                    return await self._stop()
+            if not await self._load_symbol(symbol):
+                return False
         return True
 
-    def _halted(self) -> bool:
-        return self.fault or self.watch.stalled
-
-    async def _stop(self) -> bool:
-        if self.fault:
-            log_event("initial_load_stopped", reason="setup_fault", position=self._position())
-        if self.watch.stalled:
-            await self.watch.report_stall()
-        return False
+    async def _load_symbol(self, symbol: str) -> bool:
+        self.fault = False
+        for contract in self.planner.contracts(symbol):
+            plan = await self.planner.plan(contract)
+            if plan.empty:
+                break
+            if await self._backfill_empty(contract, plan):
+                break
+            if self.watch.stalled:
+                await self.watch.report_stall()
+                return False
+            if self.fault:
+                log_event(
+                    "initial_load_stopped", reason="setup_fault", symbol=symbol, position=self._position()
+                )
+                break
+        return True
 
     def _position(self) -> str:
         if self.watch.position is None:
@@ -61,7 +65,7 @@ class InitialLoad:
             result = await self.backfill.run(contract, day)
             answers.append(result.empty)
             self.fault = self.fault or result.unknown_open
-            if self._halted():
+            if self.fault or self.watch.stalled:
                 return False
         if (await self.planner.plan(contract)).empty:
             return True

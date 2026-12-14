@@ -16,7 +16,7 @@ from contracts.reference import ReferenceData
 from daily_support import BusOptions, DailyBus, FakeBridgeClient, SleepRecorder, StepClock, config_text
 from domain.bar_status import DayStatus
 from domain.bars import NS_PER_MINUTE, to_ns
-from history_backfill.command import main
+from history_backfill.command import main, parse_options
 from history_backfill.main import Dependencies
 
 FIRST = "2026-04-01"
@@ -365,3 +365,55 @@ def test_manual_unknown_contract_without_stored_bars_is_marked_final(
 
     assert [item.trade_date for item in bus.finals] == list(TRADING_DAYS)
     assert bus.published == []
+
+
+class OneDayUnknownBridge:
+    """Answers with bars, except the history of one day, which the source does not know."""
+
+    def __init__(self, unknown_start: int) -> None:
+        self.events: asyncio.Queue[BridgeEvent] = asyncio.Queue()
+        self.unknown_start = unknown_start
+
+    async def connect(self) -> None:
+        return None
+
+    async def close(self) -> None:
+        return None
+
+    async def history(self, symbol: str, expiry: str, start: int, end: int) -> tuple[object, ...]:
+        if start == self.unknown_start:
+            raise BridgeResponseError(1, BridgeErrorCode.UNKNOWN_CONTRACT, "unknown contract")
+        return tuple(bar(ts, symbol=symbol, expiry=expiry) for ts in range(start, end, NS_PER_MINUTE))
+
+
+def test_a_day_left_open_makes_the_manual_command_exit_one_and_names_the_day(
+    config_path: Path,
+    market_dir: Path,
+    reference: ReferenceData,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    options = BusOptions(
+        status_days={(TEST_SYMBOL, TEST_EXPIRY): (status_day(date.fromisoformat(SECOND), DayStatus.FINAL),)}
+    )
+    bus = DailyBus(reference.registry, options)
+    unknown_start = session_bounds(reference, date.fromisoformat(SECOND))[0]
+
+    result = main(
+        arguments(),
+        config_path,
+        market_dir,
+        dependencies(OneDayUnknownBridge(unknown_start), bus, StepClock(AFTER_EXPIRY_NS)),
+    )
+
+    assert result == 1
+    assert [item.trade_date for item in bus.finals] == [FIRST, LAST]
+    err = capsys.readouterr().err
+    assert SECOND in err
+    assert FIRST not in err
+
+
+def test_help_documents_the_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        parse_options(["--help"])
+
+    assert "exit codes" in capsys.readouterr().out

@@ -59,6 +59,12 @@ class CommandContext:
 
 
 @dataclass(frozen=True, slots=True)
+class DayOutcome:
+    failed: bool  # an error, a dependency or the bridge stopped the day
+    open: bool  # the day ended without a final status and without an error (for example unknown_contract)
+
+
+@dataclass(frozen=True, slots=True)
 class CommandRuntime:
     bridge: BridgeLike
     bus: BusLike
@@ -74,7 +80,14 @@ class CommandError(ValueError):
 
 
 def parse_options(argv: Sequence[str] | None = None) -> Options:
-    parser = argparse.ArgumentParser(description="Backfill one contract and trading-day range")
+    parser = argparse.ArgumentParser(
+        description="Backfill one contract and trading-day range",
+        epilog=(
+            "exit codes: 0 every trading day in the range is final; 1 a day failed or was left open "
+            "(the open days are listed on stderr); 2 invalid arguments or a dependency is unreachable"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--symbol", required=True, help="futures root symbol from the registry")
     parser.add_argument("--expiry", required=True, help="contract expiry YYYY-MM from the registry")
     parser.add_argument(
@@ -142,9 +155,14 @@ async def run_range(context: CommandContext) -> int:
         if not await connect_bridge(runtime.bridge, runtime.runs.reporter, Connection()):
             return 2
         failed = False
+        left_open: list[date] = []
         for day in trading_days(context):
-            failed = await _run_day(runtime, context, day) or failed
-        return 1 if failed else 0
+            outcome = await _run_day(runtime, context, day)
+            failed = failed or outcome.failed
+            if outcome.open:
+                left_open.append(day)
+        _report_open(context, left_open)
+        return 1 if failed or left_open else 0
     except RUNTIME_ERRORS as exc:
         log_event("command_failed", error=str(exc))
         kind = (
@@ -158,17 +176,31 @@ async def run_range(context: CommandContext) -> int:
         await close_dependencies(runtime.bridge, runtime.bus)
 
 
-async def _run_day(runtime: CommandRuntime, context: CommandContext, day: date) -> bool:
+def _report_open(context: CommandContext, days: list[date]) -> None:
+    if not days:
+        return
+    contract = context.contract
+    listed = ", ".join(day.isoformat() for day in days)
+    log_event("days_left_open", symbol=contract.symbol, expiry=contract.expiry, days=listed)
+    print(
+        f"error: {len(days)} day(s) left open for {contract.symbol} {contract.expiry}: {listed}",
+        file=sys.stderr,
+    )
+
+
+async def _run_day(runtime: CommandRuntime, context: CommandContext, day: date) -> DayOutcome:
     runtime.runs.observer.reset()
     key = ContractKey(context.contract.symbol, context.contract.expiry)
     try:
         result = await runtime.backfill.run(context.contract, day, context.options.force)
     except DEPENDENCY_ERRORS as exc:
         await runtime.runs.report_store(str(exc))
-        return True
+        return DayOutcome(failed=True, open=False)
     if not await runtime.runs.check_bridge(key, day.isoformat()):
-        return True
-    return result.error is not None
+        return DayOutcome(failed=True, open=False)
+    if result.error is not None:
+        return DayOutcome(failed=True, open=False)
+    return DayOutcome(failed=False, open=result.status is None)
 
 
 def main(

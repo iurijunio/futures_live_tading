@@ -48,7 +48,7 @@ class DayResult:
     status: DayStatus | None = None
     error: StoreErrorCode | None = None
     empty: bool = False
-    unknown_open: bool = False  # the day stays open: the source's unknown answer contradicts the store
+    unknown_open: bool = False  # a trading contract answered unknown: a setup fault, the day stays open
 
 
 class DayBackfill:
@@ -81,9 +81,9 @@ class DayBackfill:
         record = self._fetch_record(result, start, end)
         close = session_close(trade_date, schedule, holidays)
         try:
-            if result.outcome.unknown_contract and await self._holds_contract_data(contract):
+            if result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
                 await self._report_unknown_contract(key, day)
-                return DayResult(trade_date, unknown_open=True)
+                return DayResult(trade_date, unknown_open=self._trading_now(contract))
             await self._write(key, day, result.bars, record, force)
             reason = self._final_reason(result, close)
             if reason is not None:
@@ -101,11 +101,14 @@ class DayBackfill:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
 
-    async def _holds_contract_data(self, contract: Contract) -> bool:
-        """True when the store already has bars for the contract, or it is trading now."""
-        now = self.clock()
-        if to_ns(contract.first_minute) <= now <= to_ns(contract.last_minute):
+    def _trading_now(self, contract: Contract) -> bool:
+        return to_ns(contract.first_minute) <= self.clock() <= to_ns(contract.last_minute)
+
+    async def _unknown_is_contradicted(self, contract: Contract) -> bool:
+        """True when the contract trades now, or the store already holds its bars."""
+        if self._trading_now(contract):
             return True
+        now = self.clock()
         report = await self.store.status(
             StatusReport(
                 SCHEMA_VERSION,
