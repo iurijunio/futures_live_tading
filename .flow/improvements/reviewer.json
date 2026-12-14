@@ -262,6 +262,16 @@
         "history-backfill-run3"
       ],
       "status": "open"
+    },
+    {
+      "id": "c1cd11",
+      "kind": "suggest",
+      "text": "The bash shell has no `uv` on PATH (AGENTS.md only gives the Windows path), so every worker has to rediscover `%APPDATA%/Python/Python313/Scripts/uv.exe`; make `.flow/lib/cli.mjs check` resolve `uv` (or fail with a clear hint) so implementer and reviewer run the same commands.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run4-fixes"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

@@ -12,21 +12,18 @@ from bridge_client.events import BridgeEvent
 from contracts.alerts import AlertKind
 from contracts.bars import BarMessage
 from contracts.reference import ReferenceData, load_reference
-from nats.errors import Error as NatsError
 from service_kit.logging import log_event
 
-from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, RetryConfig, load_config
+from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, load_config
 from history_backfill.day import DayBackfill
 from history_backfill.fetch import DayFetcher
 from history_backfill.load import InitialLoad, LoadPlanner
 from history_backfill.schedule import AlertReporter, DailyPlanner, DailyRuns, FetchObserver
-from history_backfill.store import AlertPublisher, NatsBus, StoreClient
+from history_backfill.store import DEPENDENCY_ERRORS, AlertPublisher, NatsBus, StoreClient
 
 MARKET_DIR = Path(__file__).resolve().parents[4] / "config" / "market"
 NS_PER_SECOND = 1_000_000_000
-MAX_RETRY_WAIT = 60.0
 STARTUP_ERRORS = (OSError, ValueError, KeyError, TypeError)
-DEPENDENCY_ERRORS = (NatsError, OSError, RuntimeError, ValueError)
 
 
 class BridgeLike(Protocol):
@@ -69,8 +66,6 @@ class Connection:
 class Runtime:
     clock: Callable[[], int]
     sleep: Callable[[float], Awaitable[None]]
-    reporter: AlertReporter
-    retry: RetryConfig
     prepare: Callable[[], Awaitable[bool]]
     reset: Callable[[], None]
     stop: Callable[[], bool] | None = None
@@ -117,7 +112,7 @@ async def _serve(
         backfill = DayBackfill(observer, store, reporter.alerts, reference, deps.clock)
         load = InitialLoad(LoadPlanner(store, reference, config.load.earliest, deps.clock), backfill)
         runs = DailyRuns(backfill, reporter, observer)
-        runtime = Runtime(deps.clock, deps.sleep, reporter, config.retry, prepare, reset, deps.stop)
+        runtime = Runtime(deps.clock, deps.sleep, prepare, reset, deps.stop)
         await Service(load, DailyPlanner(reference, config.schedule), runs, runtime).run()
     finally:
         await _close(client, bus)
@@ -180,7 +175,6 @@ class Service:
         self.planner = planner
         self.runs = runs
         self.runtime = runtime
-        self.wait = runtime.retry.first_wait
 
     async def run(self) -> None:
         await self._initial()
@@ -191,19 +185,15 @@ class Service:
                 log_event("no_due_run")
                 return
             await self._wait(dues[0].at)
+            done_at = dues[0].at
             if not await self.runtime.prepare():
-                await self._backoff()
                 continue
             success = True
             for due in dues:
                 if not await self.runs.execute(due):
                     success = False
-            if success:
-                done_at = dues[0].at
-                self.wait = self.runtime.retry.first_wait
-            else:
+            if not success:
                 self.runtime.reset()
-                await self._backoff()
 
     async def _initial(self) -> None:
         if not await self.runtime.prepare():
@@ -213,10 +203,6 @@ class Service:
         except DEPENDENCY_ERRORS as exc:
             await self.runs.report_store(str(exc))
         await self.runs.check_bridge()
-
-    async def _backoff(self) -> None:
-        await self.runtime.sleep(self.wait)
-        self.wait = min(self.wait * self.runtime.retry.factor, MAX_RETRY_WAIT)
 
     async def _wait(self, at: int) -> None:
         remaining = (at - self.runtime.clock()) / NS_PER_SECOND

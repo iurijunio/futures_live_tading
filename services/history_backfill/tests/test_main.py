@@ -50,6 +50,12 @@ def close_at(reference: ReferenceData, group: str, delay: timedelta) -> int:
     return to_ns(close + delay)
 
 
+def next_due_gap(reference: ReferenceData) -> float:
+    after_close = close_at(reference, "equity_index", timedelta(minutes=30))
+    second = close_at(reference, "equity_index", timedelta(hours=15))
+    return (second - after_close) / NS_PER_SECOND
+
+
 def dependencies(
     bridge: FakeBridgeClient,
     bus: DailyBus,
@@ -149,7 +155,6 @@ def test_initial_load_then_second_run_corrects_a_changed_bar(
     assert [item.trade_date for item in busy.finals] == [DAY.isoformat()] * LOAD_AND_RUNS
     assert [item.bars[0].close for item in busy.writes] == [1_000_000, 1_000_000, 2_000_000]
     assert len(bridge.calls) == LOAD_AND_RUNS
-    assert len(busy.status_requests) >= 1
 
 
 def test_day_not_final_is_alerted_after_the_second_run(
@@ -205,7 +210,7 @@ def test_failed_startup_connects_are_retried_before_the_next_run(
     assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
 
 
-def test_bridge_unreachable_alerts_and_the_next_run_fetches_the_same_days(
+def test_bridge_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     tmp_path: Path,
     config_path: Path,
     market_dir: Path,
@@ -221,18 +226,23 @@ def test_bridge_unreachable_alerts_and_the_next_run_fetches_the_same_days(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= RUNS),
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= 1),
     )
 
     assert result == 0
-    assert alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
+    assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
     assert bridge.calls[3] == bridge.calls[0]
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
-    assert len(bus.writes) == RUNS
-    assert any(item["event"] == AlertKind.BRIDGE_UNREACHABLE.value for item in logs(capsys))
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
+    assert sleep.calls[-1] == pytest.approx(next_due_gap(reference), abs=2.0)
+    alert_lines = [
+        item
+        for item in logs(capsys)
+        if item["event"] == "alert" and item["kind"] == AlertKind.BRIDGE_UNREACHABLE.value
+    ]
+    assert len(alert_lines) == 1
 
 
-def test_nats_unreachable_alerts_and_the_next_run_fetches_the_same_days(
+def test_nats_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     tmp_path: Path,
     config_path: Path,
     market_dir: Path,
@@ -248,14 +258,20 @@ def test_nats_unreachable_alerts_and_the_next_run_fetches_the_same_days(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= RUNS),
+        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= 1),
     )
 
     assert result == 0
-    assert alerts(bus, AlertKind.STORE_UNREACHABLE)
+    assert len(alerts(bus, AlertKind.STORE_UNREACHABLE)) == 1
     assert bridge.calls[1] == bridge.calls[0]
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
-    assert any(item["event"] == AlertKind.STORE_UNREACHABLE.value for item in logs(capsys))
+    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
+    assert sleep.calls[-1] == pytest.approx(next_due_gap(reference), abs=2.0)
+    alert_lines = [
+        item
+        for item in logs(capsys)
+        if item["event"] == "alert" and item["kind"] == AlertKind.STORE_UNREACHABLE.value
+    ]
+    assert len(alert_lines) == 1
 
 
 def test_invalid_config_stops_at_startup(

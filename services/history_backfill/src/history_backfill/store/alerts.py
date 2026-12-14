@@ -35,7 +35,6 @@ class AlertPublisher:
             detail=detail,
             at=at,
         )
-        await self.bus.publish(ALERTS_HISTORY_BACKFILL, encode_alert(alert))
         log_event(
             "alert",
             kind=kind.value,
@@ -44,3 +43,4 @@ class AlertPublisher:
             detail=detail,
             at=at,
         )
+        await self.bus.publish(ALERTS_HISTORY_BACKFILL, encode_alert(alert))

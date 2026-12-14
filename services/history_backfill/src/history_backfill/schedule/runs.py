@@ -6,15 +6,11 @@ from dataclasses import dataclass
 from contracts.alerts import AlertKind
 from contracts.bar_store import ContractKey
 from domain.expiry import Contract
-from nats.errors import Error as NatsError
-from service_kit.logging import log_event
 
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.fetch import DayFetcher, FetchResult
 from history_backfill.schedule.planner import RunDue, RunKind
-from history_backfill.store import AlertPublisher
-
-DEPENDENCY_ERRORS = (NatsError, OSError, RuntimeError, ValueError)
+from history_backfill.store import DEPENDENCY_ERRORS, AlertPublisher
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,12 +21,11 @@ class AlertReporter:
     clock: Callable[[], int]
 
     async def send(self, kind: AlertKind, key: ContractKey | None, day: str | None, detail: str) -> None:
-        log_event(kind.value, contract=_fields(key), trade_date=day, detail=detail)
         try:
             # Best effort: an alert outage must not replace the failure that caused it.
             await self.alerts.send(kind, key, day, detail, self.clock())
-        except DEPENDENCY_ERRORS as exc:  # swallow: the loop retries the day on the next run
-            log_event("alert_publish_failed", kind=kind.value, detail=str(exc))
+        except DEPENDENCY_ERRORS:  # swallow: the next run picks up the same day
+            return
 
 
 class FetchObserver:
@@ -109,7 +104,3 @@ class DailyRuns:
                 detail = f"{detail}: {result.error.value}"
             day = due.trade_date.isoformat()
             await self.reporter.send(AlertKind.DAY_NOT_FINAL, key, day, detail)
-
-
-def _fields(key: ContractKey | None) -> dict[str, str] | None:
-    return None if key is None else {"symbol": key.symbol, "expiry": key.expiry}

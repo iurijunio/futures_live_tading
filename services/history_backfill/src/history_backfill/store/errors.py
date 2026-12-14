@@ -1,4 +1,7 @@
 from contracts.bar_store import StoreErrorCode
+from nats.errors import Error as NatsError
+
+DEPENDENCY_ERRORS = (NatsError, OSError, RuntimeError, ValueError)
 
 
 class StoreReplyError(Exception):
