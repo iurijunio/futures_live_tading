@@ -50,7 +50,9 @@ days become `final_no_data`). Bars after a contract's `last_minute` are left out
 logged once per contract day. A day in an open session that comes back empty while the contract has
 bars before or in the same request is asked again on its own; the second answer is stored and logged
 as `first_answer_short`, or confirmed empty once with `day_reasked_empty`. If the store answers a
-commit with `unknown_batch`, those days stay unstored and the next load asks them again.
+commit with `unknown_batch`, those days stay unstored and the next load asks them again. Bars the
+source returns on a day the calendar has no session are not stored and are logged once per contract
+and day as `bars_on_closed_day` with count, first and last timestamp.
 
 `bar_store.status` replies stop near 1 MB; the client asks again from the day after the last one
 answered. Alerts are `BackfillAlert` messages published on `alerts.history_backfill`, with the same

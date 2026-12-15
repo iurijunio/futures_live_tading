@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from contracts.bar_store import StatusDay
+from domain.bar_status import MinuteStatus
 from domain.bars import NS_PER_MINUTE
 
 from history_backfill.load.planner import NON_TRADING_STATUSES
@@ -26,16 +27,17 @@ def summarize(days: Sequence[StatusDay]) -> ContractSummary:
     dates = sorted(date.fromisoformat(day.trade_date) for day in with_bars)
     return ContractSummary(
         days_with_bars=len(with_bars),
-        bars=sum(_minutes(day) for day in with_bars),
+        bars=sum(_bars(day) for day in with_bars),
         first_day=dates[0] if dates else None,
         last_day=dates[-1] if dates else None,
         days_not_final=sum(1 for day in days if not day.final and day.status not in NON_TRADING_STATUSES),
     )
 
 
-def _minutes(day: StatusDay) -> int:
+def _bars(day: StatusDay) -> int:
     return sum(
         (item.end - item.start) // NS_PER_MINUTE
-        for minute_range in day.minutes
-        for item in minute_range.ranges
+        for group in day.minutes
+        if group.status is MinuteStatus.BAR
+        for item in group.ranges
     )

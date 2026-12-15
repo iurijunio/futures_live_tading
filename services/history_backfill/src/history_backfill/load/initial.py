@@ -8,7 +8,7 @@ from contracts.bar_store import StatusDay
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
-from history_backfill.day import DayBackfill, DayInput
+from history_backfill.day import DayBackfill, DayInput, DayResult
 from history_backfill.dependencies import log_unexpected_error
 from history_backfill.fetch import FetchResult
 from history_backfill.load.bridge_watch import BridgeWatch
@@ -35,7 +35,7 @@ class InitialLoad:
         self.backfill = backfill
         self.observer = observer
         self.watch = watch
-        self.fault = False  # a trading contract answered unknown: a setup fault for the current symbol
+        self.fault = False  # stored bars contradict unknown while it trades: a setup fault
         self.visited: list[Contract] = []  # every contract the walk reached, for the summary
         self.reach: dict[tuple[str, str], date] = {}  # the oldest day the walk asked for each contract
         self.store_reported = False
@@ -85,7 +85,8 @@ class InitialLoad:
             if first is None:
                 continue
             try:
-                days = await self.planner.status(contract, first, self.planner.today())
+                last = min(contract.last_minute.date(), self.planner.today())
+                days = await self.planner.status(contract, first, last)
             except (StoreUnreachableError, StoreReplyError) as exc:
                 await self._report_store(str(exc))
                 return
@@ -106,18 +107,27 @@ class InitialLoad:
 
     async def _load_symbol(self, symbol: str) -> bool:
         self.fault = False
+        limit = self.planner.contract_limit(symbol)
+        misses = 0
         for contract in self.planner.forward(symbol):
             found = await self._walk(contract)
             if self._stopped():
                 return await self._stop(symbol)
-            if not found:
-                break  # nothing listed beyond this contract has bars yet
+            misses = 0 if found else misses + 1
+            if misses >= limit:
+                break
+        misses = 0
+        today = self.planner.today()
         for contract in self.planner.contracts(symbol):
             found = await self._walk(contract)
             if self._stopped():
                 return await self._stop(symbol)
-            if not found and contract.last_minute.date() < self.planner.today():
-                break  # an expired contract with no bars: the symbol's stop rule
+            if found:
+                misses = 0
+            elif contract.last_minute.date() < today:
+                misses += 1
+                if misses >= limit:
+                    break
         return True
 
     def _stopped(self) -> bool:
@@ -142,14 +152,16 @@ class InitialLoad:
         limit = self.planner.empty_limit(contract.symbol)
         found = False
         empties = 0
+        key = (contract.symbol, contract.expiry)
         for first, last in self.planner.ranges(contract):
             if self._stopped():
                 return found
-            unknown = await self._range(contract, first, last)
+            self.reach[key] = min(first, self.reach.get(key, first))
             days = await self.planner.status(contract, first, last)
-            if any(holds_data(day) for day in days):
+            unknown, held, pending = await self._range(contract, first, last, days)
+            if held:
                 found, empties = True, 0
-            elif not any(classify(day) is DayClass.PENDING for day in days):
+            elif not pending:
                 empties += 1  # every day answered with no bars, or nothing to answer
             if unknown:
                 return found or await self._stored(contract)  # the source does not know it: the store decides
@@ -163,16 +175,16 @@ class InitialLoad:
         days = await self.planner.status(contract, first, last)
         return any(holds_data(day) for day in days)
 
-    async def _range(self, contract: Contract, first: date, last: date) -> bool:
-        """Fetches the pending days of one range with one request; True when the source does not know it."""
-        key = (contract.symbol, contract.expiry)
-        self.reach[key] = min(first, self.reach.get(key, first))
-        days = await self.planner.status(contract, first, last)
+    async def _range(
+        self, contract: Contract, first: date, last: date, days: list[StatusDay]
+    ) -> tuple[bool, bool, bool]:
+        """Returns unknown, held-data and still-pending for one range from its one status question."""
         pending = sorted(
             date.fromisoformat(day.trade_date) for day in days if classify(day) is DayClass.PENDING
         )
+        held = any(holds_data(day) for day in days)
         if not pending:
-            return False
+            return False, held, False
         self.watch.at(contract, pending[0])
         span = (
             self.planner.session_span(contract.symbol, pending[0])[0],
@@ -180,9 +192,11 @@ class InitialLoad:
         )
         result = await self.observer.fetch_range(contract.symbol, contract.expiry, *span)
         if not result.outcome.complete and not result.outcome.unknown_contract:
-            return False  # an incomplete range is retried by the next range or start; nothing is written
-        await self._settle(contract, pending, result, span, days)
-        return result.outcome.unknown_contract
+            return False, held, True  # incomplete: the range stays pending for the next start
+        results = await self._settle(contract, pending, result, span, days)
+        pending_after = any(_result_pending(item) for item in results)
+        held_after = held or any(item.has_bars for item in results)
+        return result.outcome.unknown_contract, held_after, pending_after
 
     async def _settle(
         self,
@@ -191,7 +205,8 @@ class InitialLoad:
         result: FetchResult,
         span: tuple[int, int],
         statuses: list[StatusDay],
-    ) -> None:
+    ) -> list[DayResult]:
+        self._log_closed_day_bars(contract, result)
         inputs: list[DayInput] = []
         key = {"symbol": contract.symbol, "expiry": contract.expiry}
         for day in pending:
@@ -218,9 +233,27 @@ class InitialLoad:
             inputs.append(DayInput(day, answer, chosen_span))
         results = await self.backfill.settle_many(contract, inputs)
         for outcome in results:
-            self.fault = self.fault or outcome.unknown_open
+            self.fault = self.fault or outcome.fault
             if self._stopped():
-                return
+                return results
+        return results
+
+    def _log_closed_day_bars(self, contract: Contract, result: FetchResult) -> None:
+        by_day: dict[date, list[int]] = {}
+        for bar in result.bars:
+            day = self.planner.day_for_ts(contract.symbol, bar.ts)
+            if not self.planner.has_session(contract.symbol, day):
+                by_day.setdefault(day, []).append(bar.ts)
+        for day, stamps in sorted(by_day.items()):
+            log_event(
+                "bars_on_closed_day",
+                contract={"symbol": contract.symbol, "expiry": contract.expiry},
+                trade_date=day.isoformat(),
+                count=len(stamps),
+                first_ts=min(stamps),
+                last_ts=max(stamps),
+                reason="no_session",
+            )
 
     def _should_reask(
         self,
@@ -235,6 +268,10 @@ class InitialLoad:
             date.fromisoformat(item.trade_date) < day and _status_has_bars(item) for item in statuses
         )
         return earlier or bool(result.bars)
+
+
+def _result_pending(result: DayResult) -> bool:
+    return result.status is None or result.error is not None
 
 
 def _status_has_bars(day: StatusDay) -> bool:

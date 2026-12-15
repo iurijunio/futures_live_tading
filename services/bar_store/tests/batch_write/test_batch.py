@@ -182,6 +182,25 @@ def test_expired_staged_batch_is_dropped_logged_and_rejected(
     assert table_rows(config.data_dir, TableName.FINAL_MARKS) == []
 
 
+def test_expired_completed_batch_is_not_logged_as_dropped(
+    config: StorageConfig, service: ServiceBundle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    service.store.config = replace(config, staged_batch_timeout_seconds=5.0)
+    now = [FIXED_NOW]
+    service.writer.clock = lambda: now[0]
+    messages = _stage_days(service, DAYS[:1])
+    for message in messages:
+        service.bus.request(BAR_STORE_BATCH, encode(message))
+    capsys.readouterr()
+    now[0] = FIXED_NOW + timedelta(seconds=6)
+
+    unknown = CommitBatch(SCHEMA_VERSION, "never-staged", [], [])
+    service.bus.request(BAR_STORE_BATCH, encode(unknown))
+
+    logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert not any(item.get("event") == "batch_dropped" for item in logs)
+
+
 def test_batch_with_only_final_marks_commits_as_final_no_data(
     config: StorageConfig, service: ServiceBundle
 ) -> None:

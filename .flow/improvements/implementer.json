@@ -478,6 +478,16 @@
         "history-backfill-simplify"
       ],
       "status": "open"
+    },
+    {
+      "id": "a96608",
+      "kind": "suggest",
+      "text": "Add a reusable comparison script under scripts/ (export vs manifest file list, contract-by-contract missing dates/minutes, price and volume diffs) so AC10 can be re-run after each load without rebuilding this analysis.",
+      "count": 1,
+      "runs": [
+        "history-backfill-compare"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

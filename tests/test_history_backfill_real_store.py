@@ -66,8 +66,10 @@ FIRST_RUN_ANSWERED = 2
 BARS_PER_SESSION_MINUTE = NS_PER_MINUTE
 HOLIDAY = date(2026, 4, 3)
 EMPTY_DAY = date(2026, 4, 6)
-CONTRACT_STOP = date(2026, 2, 1)
+CONTRACT_STOP = date(2026, 1, 1)
 OLDER_STOP = date(2026, 1, 1)
+GOOD_FRIDAY_BARS = 915
+OLDER_EMPTY_EXPIRIES = {"2025-12", "2025-09", "2025-06"}
 
 INSTRUMENTS = """schema_version = 1
 
@@ -241,6 +243,7 @@ def make_history(reference: ReferenceData) -> tuple[tuple[BarMessage, ...], list
     bars: list[BarMessage] = []
     for day in data_days:
         bars.extend(make_bar(day, reference, minute) for minute in range(BARS_PER_DATA_DAY))
+    bars.extend(make_bar(HOLIDAY, reference, minute) for minute in range(GOOD_FRIDAY_BARS))
     late = make_bar(expiry_day, reference, 0)
     late = msgspec.structs.replace(late, ts=to_ns(contract.last_minute) + NS_PER_MINUTE)
     bars.append(late)
@@ -248,7 +251,8 @@ def make_history(reference: ReferenceData) -> tuple[tuple[BarMessage, ...], list
 
 
 @contextmanager
-def open_session(data_dir: Path, reference: ReferenceData) -> Iterator[Session]:
+def open_session(data_dir: Path, reference: ReferenceData, now: datetime | None = None) -> Iterator[Session]:
+    moment = now or NOW
     config = StorageConfig(
         data_dir=data_dir,
         keep_generations=3,
@@ -258,7 +262,7 @@ def open_session(data_dir: Path, reference: ReferenceData) -> Iterator[Session]:
     )
     store = BarStore(config)
     store.start()
-    writer = BatchWriter(store, reference, clock=lambda: NOW)
+    writer = BatchWriter(store, reference, clock=lambda: moment)
     writer.start()
     handlers = BusHandlers(writer, StatusReader(store, reference))
     session = Session(config, store, writer, handlers, InMemoryBus(handlers))
@@ -381,7 +385,15 @@ def _run_restart_phase(
             and request.end == hole_bounds[1]
             for request in requests
         )
-        assert {request.expiry for request in requests} <= {"2026-09", CONTRACT_EXPIRY, OLDER_EXPIRY}
+        assert {request.expiry for request in requests} <= {
+            "2026-09",
+            CONTRACT_EXPIRY,
+            OLDER_EXPIRY,
+            "2027-03",
+            "2027-06",
+            "2027-09",
+            *OLDER_EMPTY_EXPIRIES,
+        }
         _assert_store_files(restarted, reference, data_dir, bars, hole_bounds)
         return requests
 
@@ -403,8 +415,8 @@ def _assert_store_files(
     assert len(stored_bars) == len(expected_bars)
     assert max(row["ts"] for row in stored_bars) <= contract.last_minute
     stored_days = {row["trade_date"] for row in stored_bars}
-    assert stored_days == set(data_days)
-    assert hole_day in stored_days and expiry_day in stored_days
+    assert stored_days == set(data_days) | {HOLIDAY}
+    assert hole_day in stored_days and expiry_day in stored_days and HOLIDAY in stored_days
     marks = read_table(data_dir, TableName.FINAL_MARKS)
     _assert_marks(marks, data_days, expiry_day)
     _assert_statuses(session, reference, hole_day, expiry_day)
@@ -412,21 +424,34 @@ def _assert_store_files(
 
 def _assert_marks(marks: list[dict[str, object]], data_days: list[date], expiry_day: date) -> None:
     expiries = {row["expiry"] for row in marks}
-    assert expiries <= {FUTURE_EXPIRY, "2026-09", CONTRACT_EXPIRY, OLDER_EXPIRY}
-    assert FUTURE_EXPIRY in expiries
+    assert expiries <= {
+        FUTURE_EXPIRY,
+        "2026-09",
+        CONTRACT_EXPIRY,
+        OLDER_EXPIRY,
+        "2027-03",
+        "2027-06",
+        "2027-09",
+        *OLDER_EMPTY_EXPIRIES,
+    }
+    assert FUTURE_EXPIRY in expiries and "2025-03" not in expiries
     june_marks = {row["trade_date"] for row in marks if row["expiry"] == CONTRACT_EXPIRY}
     assert set(data_days) <= june_marks
-    assert expiry_day in june_marks and EMPTY_DAY in june_marks and HOLIDAY not in june_marks
-    assert date(2026, 2, 2) in june_marks
+    assert expiry_day in june_marks and EMPTY_DAY in june_marks and HOLIDAY in june_marks
+    assert date(2026, 2, 2) in june_marks and date(2026, 1, 5) in june_marks
     assert not any(row["trade_date"].year < FLOOR[SYMBOL].year for row in marks)
     assert not any(row["expiry"] == CONTRACT_EXPIRY and row["trade_date"] < CONTRACT_STOP for row in marks)
     assert any(row["expiry"] == OLDER_EXPIRY for row in marks)
     assert not any(row["expiry"] == OLDER_EXPIRY and row["trade_date"] < OLDER_STOP for row in marks)
+    assert expiries >= OLDER_EMPTY_EXPIRIES
 
 
 def _assert_statuses(session: Session, reference: ReferenceData, hole_day: date, expiry_day: date) -> None:
     april = status_days(session, reference, date(2026, 4, 1), date(2026, 4, 30))
-    assert april[HOLIDAY.isoformat()].status is DayStatus.CLOSED
+    holiday = april[HOLIDAY.isoformat()]
+    assert holiday.status is DayStatus.FINAL and holiday.final is True
+    assert holiday.kind.value == "irregular" and holiday.reason == "early_close"
+    assert all(group.status.value != "missing" for group in holiday.minutes)
     assert april[EMPTY_DAY.isoformat()].status is DayStatus.FINAL_NO_DATA
     assert april[EMPTY_DAY.isoformat()].final is True
     june = status_days(session, reference, date(2026, 6, 1), expiry_day)

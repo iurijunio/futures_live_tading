@@ -29,6 +29,28 @@ def _with_bars(day: date, status: DayStatus, final: bool) -> StatusDay:
     return status_day(day, status, minutes=minutes, final=final)
 
 
+def test_summary_counts_only_minutes_that_hold_a_bar() -> None:
+    day = status_day(
+        FIRST,
+        DayStatus.FINAL_WITH_GAPS,
+        final=True,
+        minutes=[
+            MinuteStatusRange(MinuteStatus.BAR, [MinuteRange(start=0, end=BARS_PER_DAY * NS_PER_MINUTE)]),
+            MinuteStatusRange(
+                MinuteStatus.MISSING,
+                [MinuteRange(start=BARS_PER_DAY * NS_PER_MINUTE, end=20 * NS_PER_MINUTE)],
+            ),
+            MinuteStatusRange(
+                MinuteStatus.NO_BAR_REPORTED, [MinuteRange(start=20 * NS_PER_MINUTE, end=30 * NS_PER_MINUTE)]
+            ),
+        ],
+    )
+
+    found = summarize([day])
+
+    assert found.bars == BARS_PER_DAY
+
+
 def test_summary_counts_days_bars_and_the_first_and_last_day_with_bars() -> None:
     days = [
         _with_bars(FIRST, DayStatus.FINAL, final=True),

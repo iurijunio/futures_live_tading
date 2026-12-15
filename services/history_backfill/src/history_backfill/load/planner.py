@@ -13,7 +13,7 @@ from contracts.bar_store import (
 from domain.bar_quality import bar_datetime
 from domain.bar_status import DayStatus
 from domain.bars import to_ns
-from domain.calendar import expected_minutes
+from domain.calendar import CalendarStatus, expected_minutes, trading_day
 from domain.expiry import Contract, generate_contracts, shift_month
 
 from history_backfill.store import StoreClient, day_holds_bars
@@ -117,7 +117,21 @@ class LoadPlanner:
     def has_session(self, symbol: str, day: date) -> bool:
         reference = self.windows.reference
         group = reference.registry.get(symbol).calendar_group
+        holidays = reference.holidays[group]
+        if holidays.day_kind(day) is CalendarStatus.HOLIDAY_CLOSED:
+            return False
         return bool(expected_minutes(day, reference.calendar_groups[group]))
+
+    def day_for_ts(self, symbol: str, ts: int) -> date:
+        reference = self.windows.reference
+        group = reference.registry.get(symbol).calendar_group
+        schedule = reference.calendar_groups[group]
+        moment = bar_datetime(ts)
+        return trading_day(moment, schedule) or moment.date()
+
+    def contract_limit(self, symbol: str) -> int:
+        """Consecutive expired contracts without bars that end a symbol: one expiry cycle."""
+        return len(self.windows.reference.registry.get(symbol).listed_months)
 
     def history_span(self, contract: Contract) -> tuple[date, date]:
         """The range where the store would hold this contract's bars, up to today or its expiry."""

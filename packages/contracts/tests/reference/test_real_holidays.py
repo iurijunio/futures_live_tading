@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from contracts.reference import load_reference
+from domain.calendar import CalendarStatus
 
 ROOT = Path(__file__).resolve().parents[4]
 MARKET_DIR = ROOT / "config" / "market"
@@ -74,6 +75,16 @@ def test_complete_years_list_every_rule_holiday() -> None:
         for year in table.complete_years:
             missing = rule_holidays(year) - set(table.rows)
             assert not missing, f"{group}: {year} is complete but lacks {sorted(missing)}"
+
+
+def test_good_friday_short_sessions_are_early_closes() -> None:
+    data = load_reference(MARKET_DIR)
+    table = data.holidays["equity_index"]
+
+    for day in (date(2021, 4, 2), date(2023, 4, 7), date(2026, 4, 3)):
+        assert table.day_kind(day) is CalendarStatus.EARLY_CLOSE
+    for day in (date(2020, 4, 10), date(2022, 12, 26), date(2025, 4, 18)):
+        assert table.day_kind(day) is CalendarStatus.HOLIDAY_CLOSED
 
 
 def test_rule_holidays_match_known_dates() -> None:

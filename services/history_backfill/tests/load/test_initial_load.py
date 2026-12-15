@@ -154,19 +154,19 @@ def test_empty_days_between_bars_do_not_stop_the_walk_back(load_reference: Refer
     assert "2026-01" in _requested(used)  # the walk went on past the empty day
 
 
-def test_contract_final_without_bars_stops_older_contracts(load_reference: ReferenceData) -> None:
+def test_two_contracts_final_without_bars_stop_the_symbol(load_reference: ReferenceData) -> None:
     statuses = statuses_for(
         load_reference,
         {
             "2026-04": lambda _day: DayStatus.FINAL_NO_DATA,
-            "2026-01": lambda _day: DayStatus.NO_DATA,
+            "2026-01": lambda _day: DayStatus.FINAL_NO_DATA,
         },
     )
 
     bus, fetcher = run_load(load_reference, statuses, RunOptions(earliest=ALL_DAYS_FLOOR))
 
     assert fetcher.calls == []
-    assert set(_modelled_requests(bus)) == {"2026-04"}
+    assert set(_modelled_requests(bus)) == {"2026-04", "2026-01"}
 
 
 def test_in_progress_day_does_not_stop_the_walk(load_reference: ReferenceData) -> None:
@@ -193,11 +193,11 @@ def test_in_progress_day_does_not_stop_the_walk(load_reference: ReferenceData) -
     assert _requested(fetcher) == ["2026-01"]
 
 
-def test_contract_fetched_empty_stops_older_contracts(load_reference: ReferenceData) -> None:
+def test_contract_fetched_empty_still_walks_older_within_the_cycle(load_reference: ReferenceData) -> None:
     statuses = statuses_for(
         load_reference,
         {
-            "2026-04": lambda day: DayStatus.CLOSED if day == date(2026, 4, 3) else DayStatus.NO_DATA,
+            "2026-04": lambda _day: DayStatus.NO_DATA,
             "2026-01": lambda _day: DayStatus.NO_DATA,
         },
     )
@@ -205,8 +205,8 @@ def test_contract_fetched_empty_stops_older_contracts(load_reference: ReferenceD
 
     bus, used = run_load(load_reference, statuses, RunOptions(earliest=ALL_DAYS_FLOOR, fetcher=fetcher))
 
-    assert set(_requested(used)) == {"2026-04"}
-    assert set(_modelled_requests(bus)) == {"2026-04"}
+    assert set(_requested(used)) == {"2026-04", "2026-01"}
+    assert set(_modelled_requests(bus)) == {"2026-04", "2026-01"}
 
 
 def test_contract_with_final_days_and_empty_pending_days_continues(load_reference: ReferenceData) -> None:

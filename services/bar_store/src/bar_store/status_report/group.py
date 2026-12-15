@@ -23,6 +23,7 @@ from bar_store.status_report import facts as day_facts
 from bar_store.status_report.reading import QueryData
 
 OUTSIDE_YEARS = 1
+MARKET_WIDE_MIN_SYMBOLS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +46,35 @@ def contexts(
     ctx: ContractContext,
     days: Sequence[date],
 ) -> dict[date, tuple[ContractContext, ...]]:
-    return {day: _contexts(reference, ctx, day) for day in days}
+    symbols = [
+        symbol
+        for symbol, instrument in reference.registry.instruments.items()
+        if instrument.calendar_group == ctx.instrument.calendar_group
+    ]
+    if len(symbols) < MARKET_WIDE_MIN_SYMBOLS or not days:
+        return {}
+    first_year, last_year = min(d.year for d in days), max(d.year for d in days)
+    generated = {}
+    for symbol in symbols:
+        instrument = reference.registry.get(symbol)
+        calendar = ExpiryCalendar(ctx.schedule, ctx.holidays)
+        for year in range(first_year - OUTSIDE_YEARS, last_year + OUTSIDE_YEARS + 1):
+            generated[(symbol, year)] = generate_contracts(instrument, calendar, year, year)
+    result: dict[date, tuple[ContractContext, ...]] = {}
+    for day in days:
+        window = expected_minutes(day, ctx.schedule)
+        found: dict[tuple[str, str], ContractContext] = {}
+        for symbol in symbols:
+            instrument = reference.registry.get(symbol)
+            for year in range(day.year - OUTSIDE_YEARS, day.year + OUTSIDE_YEARS + 1):
+                for contract in generated[(symbol, year)]:
+                    if contract_life_status(contract, window) is not None:
+                        continue
+                    found[(symbol, contract.expiry)] = ContractContext(
+                        contract, instrument, ctx.schedule, ctx.holidays
+                    )
+        result[day] = tuple(found.values())
+    return result
 
 
 def check(
@@ -108,24 +137,3 @@ def _reported_ranges(
         if group.status is MinuteStatus.NO_BAR_REPORTED
         for value in group.ranges
     )
-
-
-def _contexts(
-    reference: ReferenceData,
-    ctx: ContractContext,
-    day: date,
-) -> tuple[ContractContext, ...]:
-    window = expected_minutes(day, ctx.schedule)
-    found: dict[tuple[str, str], ContractContext] = {}
-    for symbol, instrument in reference.registry.instruments.items():
-        if instrument.calendar_group != ctx.instrument.calendar_group:
-            continue
-        calendar = ExpiryCalendar(ctx.schedule, ctx.holidays)
-        for year in range(day.year - OUTSIDE_YEARS, day.year + OUTSIDE_YEARS + 1):
-            for contract in generate_contracts(instrument, calendar, year, year):
-                if contract_life_status(contract, window) is not None:
-                    continue
-                found[(symbol, contract.expiry)] = ContractContext(
-                    contract, instrument, ctx.schedule, ctx.holidays
-                )
-    return tuple(found.values())

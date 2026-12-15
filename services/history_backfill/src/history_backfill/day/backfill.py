@@ -65,7 +65,8 @@ class DayResult:
     status: DayStatus | None = None
     error: StoreErrorCode | None = None
     empty: bool = False
-    unknown_open: bool = False  # a trading contract answered unknown: a setup fault, the day stays open
+    has_bars: bool = False  # the day's bars were stored or already present
+    fault: bool = False  # stored bars contradict the source: a definite setup fault
     reported: bool = False  # an alert for this day was already published by the run that produced it
 
 
@@ -95,6 +96,7 @@ class _BatchContext:
     mark_days: set[int]
     marks: list[BatchMark]
     info: dict[int, _DayInfo]
+    unknown_state: tuple[bool, bool] | None = None
 
 
 class DayBackfill:
@@ -113,6 +115,8 @@ class DayBackfill:
         self.alerts = alerts
         self.windows = windows
         self.clock = clock
+        self._unknown_alerted: set[ContractKey] = set()
+        self._unknown_held_alerted: set[ContractKey] = set()
 
     async def run(self, contract: Contract, trade_date: date) -> DayResult:
         schedule, holidays = self._calendar(contract)
@@ -143,9 +147,15 @@ class DayBackfill:
         record = self._fetch_record(result, *span)
         close = session_close(trade_date, schedule, holidays)
         try:
-            if result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
-                await self._report_unknown_contract(key, day)
-                return DayResult(trade_date, unknown_open=self._trading_now(contract), reported=True)
+            if result.outcome.unknown_contract:
+                held, trading = await self._unknown_contract_state(contract)
+                if held or trading:
+                    await self._report_unknown_contract(key, day, held)
+                    return DayResult(
+                        trade_date,
+                        fault=held and trading,
+                        reported=True,
+                    )
             bars, dropped = _filter_life(contract, result.bars)
             if dropped:
                 _log_left_out(key, day, dropped)
@@ -154,10 +164,10 @@ class DayBackfill:
             reason = self._final_reason(result, close)
             if reason is not None:
                 log_event("day_skipped", contract=_fields(key), trade_date=day, reason=reason)
-                return DayResult(trade_date)
+                return DayResult(trade_date, has_bars=bool(bars))
             marked = await self.store.mark_final(MarkFinal(SCHEMA_VERSION, key, day, record))
             log_event("day_final", contract=_fields(key), trade_date=day, status=marked.status.value)
-            return DayResult(trade_date, marked.status, empty=_answered_empty(filtered))
+            return DayResult(trade_date, marked.status, empty=_answered_empty(filtered), has_bars=bool(bars))
         except StoreReplyError as exc:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
@@ -212,11 +222,18 @@ class DayBackfill:
     ) -> bool:
         day_str = item.trade_date.isoformat()
         record = self._fetch_record(item.result, *item.span)
-        if item.result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
-            await self._report_unknown_contract(context.key, day_str)
-            unknown_open = self._trading_now(contract)
-            results[index] = DayResult(item.trade_date, unknown_open=unknown_open, reported=True)
-            return unknown_open
+        if item.result.outcome.unknown_contract:
+            if context.unknown_state is None:
+                context.unknown_state = await self._unknown_contract_state(contract)
+            held, trading = context.unknown_state
+            if held or trading:
+                await self._report_unknown_contract(context.key, day_str, held)
+                results[index] = DayResult(
+                    item.trade_date,
+                    fault=held and trading,
+                    reported=True,
+                )
+                return True
         bars, dropped = _filter_life(contract, item.result.bars)
         if dropped:
             _log_left_out(context.key, day_str, dropped)
@@ -266,13 +283,14 @@ class DayBackfill:
             raise StoreReplyError(StoreErrorCode.STORAGE_FAILURE, f"no store result for {day_str}")
         was_staged = info.index in context.staged
         counts = entry.inserted + entry.corrected + entry.unchanged
+        has_bars = was_staged and counts > 0
         if entry.error_code is not None:
             if (was_staged and counts > 0) or not was_staged:
                 log_event(
                     "day_written", contract=_fields(context.key), trade_date=day_str, bars=len(info.bars)
                 )
             await self._report_store_failure(context.key, day_str, entry.error_code, entry.error_detail or "")
-            return DayResult(info.item.trade_date, error=entry.error_code)
+            return DayResult(info.item.trade_date, error=entry.error_code, has_bars=has_bars)
         log_event("day_written", contract=_fields(context.key), trade_date=day_str, bars=len(info.bars))
         if info.reason is not None:
             log_event("day_skipped", contract=_fields(context.key), trade_date=day_str, reason=info.reason)
@@ -281,7 +299,12 @@ class DayBackfill:
             log_event(
                 "day_final", contract=_fields(context.key), trade_date=day_str, status=entry.status.value
             )
-        return DayResult(info.item.trade_date, entry.status, empty=_answered_empty(info.filtered))
+        return DayResult(
+            info.item.trade_date,
+            entry.status,
+            empty=_answered_empty(info.filtered),
+            has_bars=has_bars,
+        )
 
     def _finish_without_store(self, context: _BatchContext, index: int, item: DayInput) -> DayResult:
         info = context.info.get(index)
@@ -322,30 +345,41 @@ class DayBackfill:
     def _trading_now(self, contract: Contract) -> bool:
         return to_ns(contract.active_from) <= self.clock() <= to_ns(contract.last_minute)
 
-    async def _unknown_is_contradicted(self, contract: Contract) -> bool:
-        """True when the contract trades now, or the store already holds its bars."""
-        if self._trading_now(contract):
-            return True
-        now = self.clock()
+    async def _unknown_contract_state(self, contract: Contract) -> tuple[bool, bool]:
+        """Return whether the store holds the contract's bars and whether it trades now."""
         report = await self.store.status(
             StatusReport(
                 SCHEMA_VERSION,
                 ContractKey(contract.symbol, contract.expiry),
                 self.store_first_day(contract),
                 contract.last_minute.date().isoformat(),
-                now,
+                self.clock(),
             )
         )
-        return holds_bars(report.days)
+        return holds_bars(report.days), self._trading_now(contract)
 
-    async def _report_unknown_contract(self, key: ContractKey, day: str) -> None:
-        """An unknown answer that contradicts the store is a setup fault: the day stays open."""
+    async def _report_unknown_contract(self, key: ContractKey, day: str, held: bool) -> None:
+        """Log an unknown contract every time; alert at most once per contract per service start."""
+        log_event("day_skipped", contract=_fields(key), trade_date=day, reason="unknown_contract")
+        if not self._should_alert_unknown(key, held):
+            return
         detail = (
             "data source does not know the contract, but the store holds its bars or it trades: "
             "check the NinjaTrader instrument and trading hours"
         )
-        log_event("day_skipped", contract=_fields(key), trade_date=day, reason="unknown_contract")
         await self.alerts.send_or_log(AlertKind.DAY_NOT_FINAL, key, day, detail, self.clock())
+
+    def _should_alert_unknown(self, key: ContractKey, held: bool) -> bool:
+        if held:
+            if key in self._unknown_held_alerted:
+                return False
+            self._unknown_held_alerted.add(key)
+            self._unknown_alerted.add(key)
+            return True
+        if key in self._unknown_alerted:
+            return False
+        self._unknown_alerted.add(key)
+        return True
 
     def _calendar(self, contract: Contract) -> tuple[WeeklySchedule, HolidayTable]:
         reference = self.windows.reference

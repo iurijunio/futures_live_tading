@@ -296,7 +296,7 @@ def test_other_store_error_is_logged_and_alerted(
     assert alert.detail == "storage_failure: disk full"
 
 
-@pytest.mark.parametrize("day", [date(2026, 4, 3), date(2026, 4, 4)])
+@pytest.mark.parametrize("day", [date(2025, 12, 25), date(2026, 4, 4)])
 def test_day_without_a_session_is_skipped_before_the_fetch(
     day: date, reference: ReferenceData, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -92,7 +92,7 @@ def _alert_kinds(bus: LoadBus) -> list[tuple[AlertKind, str | None, str | None]]
     ]
 
 
-def test_an_unknown_answer_for_a_trading_contract_stops_its_symbol_before_older_contracts(
+def test_an_unknown_answer_for_a_trading_contract_alerts_and_goes_on_with_older_contracts(
     load_reference: ReferenceData,
 ) -> None:
     bus = _bus(load_reference, (2026,), lambda contract, day: DayStatus.NO_DATA)
@@ -101,8 +101,8 @@ def test_an_unknown_answer_for_a_trading_contract_stops_its_symbol_before_older_
     completed = _run(load_reference, bus, fetcher, {TEST_SYMBOL: date(2026, 1, 1)})
 
     assert completed is True
-    assert fetcher.calls == [(TEST_SYMBOL, "2026-04")]
-    assert bus.finals == []
+    assert fetcher.calls == [(TEST_SYMBOL, "2026-04"), (TEST_SYMBOL, "2026-01")]
+    assert {item.contract.expiry for item in bus.finals} == {"2026-01"}
     assert [kind for kind, _, _ in _alert_kinds(bus)] == [AlertKind.DAY_NOT_FINAL]
 
 

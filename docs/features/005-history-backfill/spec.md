@@ -22,14 +22,20 @@ per contract.
 - A contract is not limited to its expiry month: every day it traded is stored, as NinjaTrader gives
   it. (Fixes the 2026-12-14 real run, where each contract got only about 15 days because the
   registry treated a contract as living only in its expiry month.)
-- **Where the initial load stops for a symbol:** at the first contract NinjaTrader does not know
-  (`unknown_contract`) or returns no bars for.
+- **Where the initial load stops for a symbol:** after one whole expiry cycle of consecutive expired
+  contracts (as many as the instrument's listed months) that NinjaTrader does not know
+  (`unknown_contract`) or returns no bars for. The forward walk also continues past one unknown or
+  empty contract and stops after the same count, so it still ends. The limit comes from the
+  instrument's listed months, never a number in code or config.
 - **When NinjaTrader is down:** after `load.max_bridge_failures` failed requests in a row (missing
   link, timeout, error answer, incomplete reply; a good answer resets the count) the load stops,
   sends an alert naming contract and day, and the daily updates go on. The next start resumes where
   it stopped.
-- **Setup fault:** if NinjaTrader says it does not know a contract that already has stored bars or
-  trades now, the days stay open, an alert is sent, and only that symbol stops; the others go on.
+- **Setup fault:** an unknown contract whose days the store already holds bars for is a fault: the
+  days stay open and an alert is sent, and older contracts still load. If that contract also trades
+  now, its symbol stops and the others go on. An unknown contract trading now with no stored bars
+  cannot be told apart from a listed month the source never carries: alert and go on with the
+  older contracts of the symbol.
 - **A day that failed** is fetched again by the next start or the next daily update. No manual step.
 - **Daily update timing:** one download per closed session, `schedule.update_delay_hours` after the
   close (owner choice: 15 hours, so NinjaTrader's late corrections are included). Timing comes from

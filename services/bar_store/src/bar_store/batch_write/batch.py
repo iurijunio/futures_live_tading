@@ -100,8 +100,7 @@ class BatchRunner:
             batch = self._staged.pop(batch_id)
             log_event("batch_dropped", batch_id=batch_id, days=len(batch.days), reason="timeout")
         for batch_id in [key for key, done in self._completed.items() if now - done.completed_at >= timeout]:
-            done = self._completed.pop(batch_id)
-            log_event("batch_dropped", batch_id=batch_id, days=len(done.result.days), reason="timeout")
+            self._completed.pop(batch_id)
 
     def stage_bars(self, message: StageBars) -> StageBarsResult:
         self.drop_expired()

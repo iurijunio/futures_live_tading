@@ -92,6 +92,29 @@ def test_unknown_contract_while_it_trades_alerts_and_keeps_the_day_open(referenc
     assert [alert.kind for _, alert in bus.published] == [AlertKind.DAY_NOT_FINAL]
 
 
+def test_unknown_contract_while_it_trades_alerts_once_per_service_start(
+    reference: ReferenceData,
+) -> None:
+    bus = DailyBus(reference.registry, None)
+    clock = StepClock(WHILE_TRADING)
+    observer = FetchObserver(UnknownFetcher(WHILE_TRADING), RetryConfig().tries)
+    backfill = DayBackfill(
+        observer,
+        StoreClient(bus, reference.registry),
+        AlertPublisher(bus),
+        windows_for(reference),
+        clock,
+    )
+    contract = _contract(reference)
+
+    first = asyncio.run(backfill.run(contract, DAY))
+    second = asyncio.run(backfill.run(contract, DAY))
+
+    assert first.reported and second.reported
+    assert bus.finals == []
+    assert [alert.kind for _, alert in bus.published] == [AlertKind.DAY_NOT_FINAL]
+
+
 def test_unknown_contract_without_stored_bars_is_marked_final_without_alert(reference: ReferenceData) -> None:
     bus, completed = _execute(reference, AFTER_EXPIRY)
 

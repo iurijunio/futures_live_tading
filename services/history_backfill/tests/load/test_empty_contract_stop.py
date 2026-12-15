@@ -62,8 +62,8 @@ def test_unverified_last_day_does_not_keep_an_empty_contract_walking(tmp_path: P
 
     bus, bridge = run_domain_load(market, reference, NOW_NS, FakeConfig(history=history), FLOOR)
 
-    assert {*DATA_EXPIRIES, EMPTY_EXPIRY} <= set(requested_expiries(bridge))
-    assert OLDER_EXPIRY not in requested_expiries(bridge)
+    assert {*DATA_EXPIRIES, EMPTY_EXPIRY, OLDER_EXPIRY} <= set(requested_expiries(bridge))
+    assert "2024-04" not in requested_expiries(bridge)
     empty = contract_for(reference, TEST_SYMBOL, EMPTY_EXPIRY)
     days = trading_days(reference, empty)
     assert bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, days[-1]) is DayStatus.UNVERIFIED_CALENDAR
@@ -94,8 +94,8 @@ def test_empty_contract_in_a_year_without_holiday_calendar_stops_the_load(tmp_pa
     bus, bridge = run_domain_load(market, reference, OLD_NOW_NS, config, OLD_FLOOR)
 
     requested = requested_expiries(bridge)
-    assert {*data_expiries, "2018-01"} <= set(requested)
-    assert "2017-04" not in requested
+    assert {*data_expiries, "2018-01", "2017-04"} <= set(requested)
+    assert "2017-01" not in requested
     empty = contract_for(reference, TEST_SYMBOL, "2018-01")
     assert {bus.status_of(TEST_SYMBOL, "2018-01", day) for day in trading_days(reference, empty)} == {
         DayStatus.UNKNOWN_CALENDAR

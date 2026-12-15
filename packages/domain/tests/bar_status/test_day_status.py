@@ -1,18 +1,23 @@
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
+from contracts.reference import load_reference
 from domain.bar_status import (
     DayFacts,
     DayKind,
     DayStatus,
     DayStatusInput,
     FetchCoverage,
+    FinalMark,
     build_day_report,
 )
 from domain.bar_status.minute_status import MinuteStatus
-from domain.calendar import MinuteRange, expected_minutes
+from domain.calendar import CalendarStatus, MinuteRange, expected_minutes
+from domain.expiry import ExpiryCalendar, generate_contracts
 
 MINUTE = timedelta(minutes=1)
+EARLY_CLOSE_BARS = 915
 
 
 def test_every_day_status_has_a_fixture(day_cases: tuple) -> None:
@@ -99,6 +104,48 @@ def test_no_holes_are_claimed_on_unknown_or_unverified_days(day_cases: tuple) ->
     for name in ("unknown_calendar", "unverified_calendar", "closed"):
         report = build_day_report(by_name[name])
         assert not any(item.status is MinuteStatus.MISSING for item in report.minutes)
+
+
+def test_good_friday_early_close_accepts_915_bars_and_is_final_without_gaps() -> None:
+    reference = load_reference(Path(__file__).parents[4] / "config" / "market")
+    schedule = reference.calendar_groups["equity_index"]
+    holidays = reference.holidays["equity_index"]
+    day = date(2026, 4, 3)
+    instrument = reference.registry.get("MNQ")
+    contract = next(
+        item
+        for item in generate_contracts(instrument, ExpiryCalendar(schedule, holidays), 2026, 2026)
+        if item.expiry == "2026-06"
+    )
+    session = expected_minutes(day, schedule)[0]
+    bars_end = session.start + EARLY_CLOSE_BARS * MINUTE
+    stored = (MinuteRange(session.start, bars_end),)
+    facts = DayFacts(
+        stored=stored,
+        coverage=FetchCoverage((session,)),
+        final=FinalMark(contract, day, datetime(2026, 4, 3, 22, tzinfo=UTC)),
+        irregular_reason=holidays.irregular_reason(day),
+    )
+
+    report = build_day_report(
+        DayStatusInput(
+            contract=contract,
+            day=day,
+            schedule=schedule,
+            holidays=holidays,
+            as_of=datetime(2026, 4, 3, 22, tzinfo=UTC),
+            facts=facts,
+        )
+    )
+
+    assert holidays.day_kind(day) is CalendarStatus.EARLY_CLOSE
+    assert report.status is DayStatus.FINAL
+    assert report.kind is DayKind.IRREGULAR and report.reason == "early_close"
+    assert not any(item.status is MinuteStatus.MISSING for item in report.minutes)
+    assert (
+        sum(item.ranges[0].minutes for item in report.minutes if item.status is MinuteStatus.BAR)
+        == EARLY_CLOSE_BARS
+    )
 
 
 def test_contract_life_uses_the_whole_day(day_cases: tuple, session: MinuteRange) -> None:

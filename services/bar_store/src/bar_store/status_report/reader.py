@@ -36,7 +36,7 @@ from bar_store.batch_write.resolve import contract as resolve_contract
 from bar_store.status_report import facts as day_facts
 from bar_store.status_report import group as group_check
 from bar_store.status_report.group import GroupCheck
-from bar_store.status_report.reading import ManifestReader, QueryData
+from bar_store.status_report.reading import ManifestReader, QueryData, StatusCache
 from bar_store.storage import BarStore, StorageError
 
 MAX_REPLY_BYTES = 1_000_000
@@ -62,11 +62,12 @@ class StatusReader:
     def __init__(self, store: BarStore, reference: ReferenceData) -> None:
         self.store = store
         self.reference = reference
+        self.cache = StatusCache()
 
     def last_ts(self, message: LastTs) -> LastTsResult:
         ctx = self._context(message.contract)
         manifest = self._manifest()
-        with ManifestReader(self.store.config.data_dir, manifest) as reader:
+        with ManifestReader(self.store.config.data_dir, manifest, self.cache) as reader:
             ts = reader.last_ts(ctx.contract.symbol, ctx.contract.expiry)
         return LastTsResult(schema_version=SCHEMA_VERSION, ts=ts)
 
@@ -81,12 +82,18 @@ class StatusReader:
         check = group_check.check(data, ctx, candidates)
         work = ReportContext(ctx, as_of, data, preliminary, frozenset(detailed), check)
         result: list[StatusDay] = []
+        registry = self.reference.registry
+        empty = len(encode_message(StatusReportResult(SCHEMA_VERSION, []), registry))
+        size = empty
         for day in days:
             report, final = _report(work, day)
             candidate = _status_day(ctx, report, final)
-            if not _fits([*result, candidate], self.reference):
+            single = len(encode_message(StatusReportResult(SCHEMA_VERSION, [candidate]), registry))
+            added = single - empty + (1 if result else 0)
+            if size + added > MAX_REPLY_BYTES:
                 break
             result.append(candidate)
+            size += added
         return StatusReportResult(schema_version=SCHEMA_VERSION, days=result)
 
     def _load(
@@ -100,7 +107,7 @@ class StatusReader:
         pairs = {pair for pair in group_check.contract_pairs(candidates)}
         pairs.add((ctx.contract.symbol, ctx.contract.expiry))
         symbols = {symbol for symbol, _ in pairs}
-        with ManifestReader(self.store.config.data_dir, manifest) as reader:
+        with ManifestReader(self.store.config.data_dir, manifest, self.cache) as reader:
             return reader.load(pairs, symbols, first, last)
 
     def _context(self, key: ContractKey) -> ContractContext:
@@ -162,11 +169,6 @@ def _report_days(first: date, last: date, schedule: WeeklySchedule) -> tuple[dat
             days.append(current)
         current += timedelta(days=1)
     return tuple(days)
-
-
-def _fits(days: list[StatusDay], reference: ReferenceData) -> bool:
-    result = StatusReportResult(schema_version=SCHEMA_VERSION, days=days)
-    return len(encode_message(result, reference.registry)) <= MAX_REPLY_BYTES
 
 
 def _status_day(ctx: ContractContext, report: DayReport, final: bool) -> StatusDay:

@@ -26,8 +26,9 @@ lines on stdout.
 - `storage.manifest_retries` and `storage.manifest_retry_delay` - retry settings for replacing the
   manifest on Windows.
 - `storage.lock_timeout` - seconds to wait for another instance's lock.
-- `storage.staged_batch_timeout_seconds` - seconds a staged or completed batch is kept in memory;
-  a batch not committed in time is dropped and logged as `batch_dropped`.
+- `storage.staged_batch_timeout_seconds` - seconds a staged or committed batch is kept in memory;
+  a staged batch not committed in time is dropped and logged as `batch_dropped`, while forgetting a
+  committed result is silent.
 - `bus.nats_url` - NATS endpoint; the local server is described in `infra/nats/README.md`.
 
 An alternative config can be passed to `bar_store.main.run(path)`.

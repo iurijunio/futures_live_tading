@@ -67,7 +67,7 @@ def test_report_covers_data_day_statuses_and_kinds(
     _assert_statuses(days)
 
     assert {item.kind for item in report.days} == {DayKind.NORMAL, DayKind.IRREGULAR}
-    assert days["2026-04-03"].reason == "holiday_closed"
+    assert days["2026-04-03"].reason == "early_close"
     assert days["2026-04-03"].calendar_row is not None
     assert days["2026-04-03"].calendar_row.row_key == "2026-04-03"
     assert DayStatus.IN_PROGRESS not in statuses
@@ -237,7 +237,7 @@ def _assert_statuses(days: dict[str, Any]) -> None:
     ] == [
         DayStatus.NO_DATA,
         DayStatus.NO_DATA,
-        DayStatus.CLOSED,
+        DayStatus.NO_DATA,
         DayStatus.NO_DATA,
         DayStatus.PARTIAL,
         DayStatus.COMPLETE,
