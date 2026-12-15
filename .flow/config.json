@@ -15,11 +15,11 @@
     },
     "implementer": {
       "agent": "pi",
-      "model": "opencode-go/deepseek-v4.1-flash"
+      "model": "opencode-go/hy4-flash"
     },
     "reviewer": {
       "agent": "pi",
-      "model": "opencode-go/deepseek-v4-pro"
+      "model": "opencode-go/deepseek-v4.1-flash"
     },
     "researcher": {
       "agent": "claude",
