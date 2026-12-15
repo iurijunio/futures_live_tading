@@ -372,6 +372,16 @@
         "history-backfill-simplify"
       ],
       "status": "open"
+    },
+    {
+      "id": "8cef9e",
+      "kind": "suggest",
+      "text": "Add a batch_write test that re-sends the same StageBars for one (batch_id, day) and asserts the day is stored exactly once (pytest), to lock the idempotency the stage/commit protocol promises.",
+      "count": 1,
+      "runs": [
+        "history-backfill-real-run"
+      ],
+      "status": "open"
     }
   ],
   "version": 1
