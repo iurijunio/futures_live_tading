@@ -27,10 +27,31 @@ per contract.
   (`unknown_contract`) or returns no bars for. The forward walk also continues past one unknown or
   empty contract and stops after the same count, so it still ends. The limit comes from the
   instrument's listed months, never a number in code or config.
+- **Waiting for the bridge or the store:** before the initial load and before each daily run the
+  service waits until the store answers `bar_store.status` and the bridge connects and answers a
+  history request. An outage means the dependency itself does not answer: a missing listener,
+  timeout, `data_disconnected` price feed, incomplete reply or store connection/request failure is
+  retried without limit using `[retry]` waits (the longest wait repeated). One `bridge_unreachable`
+  or `store_unreachable` alert is sent per outage, not one per try; each try is a log line and a log
+  line says when the dependency answers again. The service never exits for an outage. A typed
+  `store_error` reply is an error, not an outage: it is reported as `store_error` with no wait and no
+  loop, and the failed day is left for the next start or daily run.
+  A dependency that answers while one range/day keeps failing is not an outage: after the answer
+  the work resumes once. If the same contract and day fail again without new progress, the load or
+  the due run stops with one alert naming that contract and day, and the next daily run retries that
+  day; new progress allows another resume. Daily runs still go on after a load ends this way. A due
+  resumed after an outage starts from the contract/day that failed: nothing already settled or
+  marked in that due is asked again, and holes already asked in it are not asked again. Any due that
+  came while waiting runs right after.
+  A setup fault (wrong token, bad protocol version, simulated feed, unknown-contract fault, or an
+  unexpected error in our code) stops the wait and is reported with one alert, but never ends the
+  service: the next daily run tries once more. A bridge that refuses a new hello because another
+  client is still connected, or that closes the session, is an outage to wait out, not a setup fault.
 - **When NinjaTrader is down:** after `load.max_bridge_failures` failed requests in a row (missing
-  link, timeout, error answer, incomplete reply; a good answer resets the count) the load stops,
-  sends an alert naming contract and day, and the daily updates go on. The next start resumes where
-  it stopped.
+  link, timeout, error answer, incomplete reply; a good answer resets the count) the load pauses,
+  sends an alert naming contract and day, waits for the bridge to answer and resumes once where it
+  stopped. A repeat at the same place without progress stops that load or due run with no second
+  alert.
 - **Setup fault:** an unknown contract whose days the store already holds bars for is a fault: the
   days stay open and an alert is sent, and older contracts still load. If that contract also trades
   now, its symbol stops and the others go on. An unknown contract trading now with no stored bars
@@ -78,9 +99,11 @@ its holes as date ranges in `detail`.
   symbol, and other symbols still load.
 - AC3: A contract's first stored day is the first day the bridge returned bars for; no configured
   or hard-coded start.
-- AC4: With the bridge down, the load stops after the configured number of failed requests in a
-  row, sends one alert naming contract and day, the daily update still runs, and the next start
-  resumes.
+- AC4: With the bridge down, the load pauses after the configured number of failed requests in a
+  row, sends one alert naming contract and day, waits for the bridge to answer and resumes from
+  what is stored; a daily run interrupted by a down bridge or store waits and reruns the same due.
+  A range that keeps failing after the probe answers ends the load or due run with one alert, and
+  the next daily run retries the failed day.
 - AC5: After a session closes and the configured delay passes, every contract that traded that day
   gets it downloaded and marked final; one download per session.
 - AC6: A day that failed is fetched again on the next start or daily update.

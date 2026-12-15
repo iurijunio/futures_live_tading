@@ -38,9 +38,13 @@ class InitialLoad:
         self.observer = observer
         self.watch = watch
         self.fault = False  # stored bars contradict unknown while it trades: a setup fault
+        self.outage: str | None = None  # why the load stopped: "bridge", "store", or "unexpected"
+        self.stall: tuple[str, str] | None = None  # contract and day where the last outage stopped it
         self.visited: list[Contract] = []  # every contract the walk reached, for the summary
         self.reach: dict[tuple[str, str], date] = {}  # the oldest day the walk asked for each contract
         self.store_reported = False
+        self.holes_started = False
+        self.holes_asked: set[tuple[str, date]] = set()
 
     async def run(self) -> bool:
         """False when a dependency stopped the whole load; the next start resumes it.
@@ -49,8 +53,12 @@ class InitialLoad:
         The summary is logged however the load ends.
         """
         self.store_reported = False
-        if self.backfill is not None:
+        self.outage = None
+        self.fault = False
+        self.watch.reset()
+        if self.backfill is not None and not self.holes_started:
             self.backfill.holes.begin_start()
+            self.holes_started = True
         try:
             symbols = self.planner.symbols()
             for symbol in symbols:
@@ -61,17 +69,28 @@ class InitialLoad:
                 if self._stopped():
                     return await self._stop(symbol)
             return True
-        except (StoreUnreachableError, StoreReplyError) as exc:
-            await self._report_store(str(exc))
-            return False
-        except (BridgeClientError, OSError) as exc:
-            await self._report_bridge(str(exc))
-            return False
         except Exception as exc:  # noqa: BLE001 - logged with traceback, never labelled as an outage
-            log_unexpected_error("initial_load", exc)
+            await self._failed(exc)
             return False
         finally:
             await self._summarize()
+
+    async def _failed(self, exc: Exception) -> None:
+        """Only an unreachable dependency is an outage worth waiting and resuming for."""
+        if isinstance(exc, StoreUnreachableError):
+            self.outage = "store"
+            self.stall = self._position_parts()
+            await self._report_store(str(exc))
+        elif isinstance(exc, StoreReplyError):
+            self.outage = None  # a typed reply is an error to report, not an outage to wait for
+            await self.watch.reporter.send(AlertKind.STORE_ERROR, None, None, str(exc))
+        elif isinstance(exc, (BridgeClientError, OSError)):
+            self.outage = "bridge"
+            self.stall = self._position_parts()
+            await self._report_bridge(str(exc))
+        else:
+            self.outage = "unexpected"
+            log_unexpected_error("initial_load", exc)
 
     async def _report_store(self, detail: str) -> None:
         """Sends one store_unreachable alert per load, however many store calls fail."""
@@ -96,8 +115,11 @@ class InitialLoad:
             try:
                 last = min(contract.last_minute.date(), self.planner.today())
                 days = await self.planner.status(contract, first, last)
-            except (StoreUnreachableError, StoreReplyError) as exc:
+            except StoreUnreachableError as exc:
                 await self._report_store(str(exc))
+                return
+            except StoreReplyError as exc:
+                await self.watch.reporter.send(AlertKind.STORE_ERROR, None, None, str(exc))
                 return
             except Exception as exc:  # noqa: BLE001 - logged with traceback, summary stops there
                 log_unexpected_error("load_summary", exc)
@@ -119,6 +141,7 @@ class InitialLoad:
         limit = self.planner.contract_limit(symbol)
         misses = 0
         for contract in self.planner.forward(symbol):
+            self._visit(contract)
             found = await self._walk(contract)
             if self._stopped():
                 return await self._stop(symbol)
@@ -128,6 +151,7 @@ class InitialLoad:
         misses = 0
         today = self.planner.today()
         for contract in self.planner.contracts(symbol):
+            self._visit(contract)
             found = await self._walk(contract)
             if self._stopped():
                 return await self._stop(symbol)
@@ -150,6 +174,10 @@ class InitialLoad:
             AlertKind.SOURCE_HOLE, None, None, f"source holes for {symbol}: {dates}"
         )
         for hole in holes:
+            key = (hole.symbol, hole.trade_date)
+            if key in self.holes_asked:
+                continue
+            self.holes_asked.add(key)
             await ask_hole(hole, self.backfill)
             if self._stopped():
                 return
@@ -159,10 +187,18 @@ class InitialLoad:
 
     async def _stop(self, symbol: str) -> bool:
         if self.watch.stalled:
+            self.outage = "bridge"
+            self.stall = self._position_parts()
             await self.watch.report_stall()
             return False
         log_event("initial_load_stopped", reason="setup_fault", symbol=symbol, position=self._position())
         return True
+
+    def _position_parts(self) -> tuple[str, str] | None:
+        if self.watch.position is None:
+            return None
+        key, day = self.watch.position
+        return (f"{key.symbol} {key.expiry}", day)
 
     def _position(self) -> str:
         if self.watch.position is None:
@@ -170,9 +206,12 @@ class InitialLoad:
         key, day = self.watch.position
         return f"{key.symbol} {key.expiry} {day}"
 
+    def _visit(self, contract: Contract) -> None:
+        if contract not in self.visited:
+            self.visited.append(contract)
+
     async def _walk(self, contract: Contract) -> bool:
         """True when the contract has bars somewhere in its history the walk reached."""
-        self.visited.append(contract)
         limit = self.planner.empty_limit(contract.symbol)
         found = False
         empties = 0

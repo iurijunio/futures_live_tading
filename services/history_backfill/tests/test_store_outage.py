@@ -32,7 +32,7 @@ ANSWER_ATTEMPT = 3
 MID_LOAD_REQUESTS = 4
 RECONNECT_CALLS = 2
 MAX_RECONNECT_WAIT_CHECKS = 8
-DAILY_RUN_CHECKS = 2
+DAILY_RUN_CHECKS = 3  # store wait, bridge wait, then the service loop check before the daily run
 
 
 class RequestErrorBus(DailyBus):
@@ -75,6 +75,41 @@ class ClosingClientBus(DailyBus):
             self.closed_once = True
             self.client_open = False
             raise ConnectionClosedError("nats: connection closed")
+        return await super().request(subject, payload)
+
+
+class ArmAtDueBridge(FakeBridgeClient):
+    """Arms a store drop once the daily due has arrived, before its history call."""
+
+    def __init__(self, clock: StepClock, due: int, arm: Callable[[], None]) -> None:
+        super().__init__()
+        self.clock = clock
+        self.due = due
+        self.arm = arm
+        self.armed = False
+
+    async def history(self, symbol: str, expiry: str, start: int, end: int) -> Any:
+        if self.clock() >= self.due and not self.armed:
+            self.armed = True
+            self.arm()
+        return await super().history(symbol, expiry, start, end)
+
+
+class DropOnceBus(DailyBus):
+    """Fails the next request once after `arm()`, like a NATS request timing out."""
+
+    def __init__(self, registry: Any, options: BusOptions) -> None:
+        super().__init__(registry, options)
+        self.armed = False
+        self.dropped = False
+
+    def arm(self) -> None:
+        self.armed = True
+
+    async def request(self, subject: str, payload: bytes) -> bytes:
+        if self.armed and not self.dropped:
+            self.dropped = True
+            raise TimeoutError("nats request timed out")
         return await super().request(subject, payload)
 
 
@@ -320,6 +355,31 @@ def test_value_error_in_daily_update_is_logged_not_reported_and_service_keeps_ru
     assert unexpected[0]["where"] == "daily_run"
     assert "Traceback (most recent call last)" in unexpected[0]["traceback"]
     assert "ValueError: bug in daily" in unexpected[0]["traceback"]
+
+
+def test_store_drop_during_a_daily_run_waits_then_reruns_the_same_due(
+    config_path: Path,
+    market_dir: Path,
+    reference: ReferenceData,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = config_text(config_path, ((TEST_SYMBOL, "2099-01-01"),))
+    due = close_at(reference)
+    clock = StepClock(due - NS_PER_SECOND)
+    sleep = SleepRecorder(clock)
+    bus = DropOnceBus(reference.registry, BusOptions())
+    bridge = ArmAtDueBridge(clock, due, bus.arm)
+
+    result = run(
+        path,
+        market_dir,
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
+    )
+
+    assert result == 0
+    assert active_finals(bus)
+    assert len(alerts(bus, AlertKind.STORE_UNREACHABLE)) == 1
+    assert any(item["event"] == "store_answering" for item in logs(capsys))
 
 
 def test_store_failing_mid_load_alerts_once_and_the_service_keeps_running(

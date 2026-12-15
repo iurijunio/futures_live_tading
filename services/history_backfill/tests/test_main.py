@@ -17,6 +17,7 @@ from daily_support import (
     FakeBridgeClient,
     SleepRecorder,
     StepClock,
+    WindowFailureBridge,
     config_text,
     make_daily_market,
     make_shared_close_market,
@@ -32,8 +33,9 @@ GROUPS = 2
 RUNS = 2
 LOAD_AND_RUNS = 3
 CORRECTED_CLOSE = 2_000_000
-BRIDGE_RUNS_CHECKED = 2  # the store probe, then the first daily run that fails on the bridge
 CONNECTS_BEFORE_RUN = 2  # the load's connect and the daily run's connect
+SECOND_ATTEMPT = 2
+THIRD_ATTEMPT = 3
 FUTURE_FLOORS = ((TEST_SYMBOL, "2099-01-01"),)
 
 
@@ -164,25 +166,26 @@ def test_groups_sharing_a_close_both_run_at_that_close(tmp_path: Path, config_pa
     assert sleep.calls[0] == pytest.approx(1.0)
 
 
-def test_tied_dues_retry_a_down_bridge_only_at_the_next_due(tmp_path: Path, config_path: Path) -> None:
+def test_tied_dues_wait_for_the_bridge_and_run_both_groups(tmp_path: Path, config_path: Path) -> None:
     market_dir = tmp_path / "market"
     reference = make_shared_close_market(market_dir)
     clock = StepClock(close_at(reference, "equity_index", UPDATE_DELAY) - NS_PER_SECOND)
     sleep = SleepRecorder(clock)
-    bridge = FakeBridgeClient(fail_attempts=3)
+    bridge = WindowFailureBridge(fail_from=2, fail_until=5)
     bus = DailyBus(reference.registry)
 
     result = run(
         config_path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) >= 1),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= GROUPS),
     )
 
     assert result == 0
     assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
-    # the first tied run stops at the bridge failure, so the second group of the same due is not tried
-    assert {item[0] for item in active_calls(bridge)} == {"TSTA"}
-    assert sleep.calls[:3] == pytest.approx([1.0, 0.5, 1.0], abs=0.01)  # the load's retries
+    assert [(item.contract.symbol, item.trade_date) for item in active_finals(bus)] == [
+        ("TSTA", DAY.isoformat()),
+        ("TSTB", DAY.isoformat()),
+    ]
 
 
 def test_initial_load_then_daily_run_corrects_a_changed_bar(
@@ -268,7 +271,7 @@ def test_failed_startup_connects_are_retried_before_the_next_run(
     assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
 
 
-def test_bridge_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
+def test_bridge_outage_during_the_daily_run_waits_and_reruns_the_same_day(
     tmp_path: Path,
     config_path: Path,
     market_dir: Path,
@@ -278,30 +281,23 @@ def test_bridge_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     path = config_text(config_path, FUTURE_FLOORS)
     clock = StepClock(close_at(reference, "equity_index", UPDATE_DELAY) - NS_PER_SECOND)
     sleep = SleepRecorder(clock)
-    bridge = FakeBridgeClient(fail_attempts=3)
+    bridge = WindowFailureBridge(fail_from=2, fail_until=5)
     bus = DailyBus(reference.registry)
 
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, _after_calls(BRIDGE_RUNS_CHECKED)),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
     )
 
     assert result == 0
-    assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
-    # the run stops at the first failed day; a day that failed with nothing written is not reported by
-    # the store, so it is not retried here (see the review note on the store's record of tried days)
-    assert alerts(bus, AlertKind.BRIDGE_UNREACHABLE)[0][1].trade_date == DAY.isoformat()
-    assert sleep.calls[:3] == pytest.approx([1.0, 0.5, 1.0], abs=0.01)  # the load's retries
-    assert sleep.calls == pytest.approx(
-        [1.0, 0.5, 1.0], abs=0.01
-    )  # the load's retries; the daily run is not due yet
-    alert_lines = [
-        item
-        for item in logs(capsys)
-        if item["event"] == "alert" and item["kind"] == AlertKind.BRIDGE_UNREACHABLE.value
-    ]
-    assert len(alert_lines) == 1
+    signal = alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
+    assert len(signal) == 1
+    assert signal[0][1].trade_date == DAY.isoformat()
+    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
+    assert any(
+        item["event"] == "bridge_answering" and item["attempt"] == SECOND_ATTEMPT for item in logs(capsys)
+    )
 
 
 def test_nats_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
@@ -356,15 +352,16 @@ def test_bad_registry_stops_at_startup(
     assert any(item["event"] == "startup_failed" for item in logs(capsys))
 
 
-def test_a_stalled_initial_load_alerts_once_and_the_daily_run_still_goes_on(
+def test_a_stalled_initial_load_waits_then_resumes(
     config_path: Path,
     market_dir: Path,
     reference: ReferenceData,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
     clock = StepClock(close_at(reference, "equity_index", UPDATE_DELAY))
     sleep = SleepRecorder(clock)
-    bridge = FakeBridgeClient(fail_attempts=3 * 3)  # three pending month ranges, three tries each
+    bridge = WindowFailureBridge(fail_from=2, fail_until=12)
     # One pending day in each of three months: each month is one range request of the initial load.
     pending = (date(2026, 2, 2), date(2026, 3, 2), DAY)  # ascending, as the store pages them
     options = BusOptions(
@@ -383,3 +380,6 @@ def test_a_stalled_initial_load_alerts_once_and_the_daily_run_still_goes_on(
     assert len(stalls) == 1
     assert stalls[0][1].trade_date == date(2026, 2, 2).isoformat()
     assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
+    assert any(
+        item["event"] == "bridge_answering" and item["attempt"] == THIRD_ATTEMPT for item in logs(capsys)
+    )

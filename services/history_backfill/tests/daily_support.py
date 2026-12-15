@@ -174,6 +174,30 @@ class FakeBridgeClient:
         )
 
 
+class WindowFailureBridge(FakeBridgeClient):
+    """Fails history calls whose 1-based call number is inside [fail_from, fail_until]."""
+
+    def __init__(
+        self,
+        *,
+        fail_from: int,
+        fail_until: int,
+        error: type[Exception] = BridgeClientError,
+        **kwargs: object,
+    ) -> None:
+        super().__init__(**kwargs)  # type: ignore[arg-type]
+        self.fail_from = fail_from
+        self.fail_until = fail_until
+        self.error = error
+        self.history_calls = 0
+
+    async def history(self, symbol: str, expiry: str, start: int, end: int) -> tuple[BarMessage, ...]:
+        self.history_calls += 1
+        if self.fail_from <= self.history_calls <= self.fail_until:
+            raise self.error("bridge is not connected")
+        return await super().history(symbol, expiry, start, end)
+
+
 @dataclass(frozen=True, slots=True)
 class BusOptions:
     fail_requests: int = 0

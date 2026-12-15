@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from bridge_client import BridgeClientError
 from contracts.alerts import AlertKind
@@ -39,6 +40,7 @@ class FetchObserver:
         self.tries = tries
         self.last: FetchResult | None = None
         self.failures = 0
+        self.progress = 0  # good workload answers; the readiness probe does not use this observer
         self.streak = 0  # fetches in a row that were not a complete, connected answer or unknown_contract
 
     def reset(self) -> None:
@@ -66,6 +68,8 @@ class FetchObserver:
         self.last = result
         if self.bridge_unreachable:
             self.failures += 1
+        if _is_good_answer(result.outcome):
+            self.progress += 1
         self.streak = 0 if _is_good_answer(result.outcome) else self.streak + 1
         return result
 
@@ -77,37 +81,88 @@ class DailyRuns:
         self.backfill = backfill
         self.reporter = reporter
         self.observer = observer
+        self.outage: str | None = None  # why the run stopped: "bridge", "store", or "unexpected"
+        self.stall: tuple[str, str] | None = None  # contract and day where the outage stopped it
+        self.done: set[ContractKey] = set()  # contracts settled in this due, skipped on resume
+        self.holes_asked: set[tuple[str, date]] = set()
+        self.current_due: tuple[date, str] | None = None
+        self.reported: set[tuple[str | None, str | None, str | None]] = set()
+        self._keep_state = False
+
+    def resume(self) -> None:
+        """Keep the settled work of this due when it runs again after an outage wait."""
+        self._keep_state = True
 
     async def execute(self, due: RunDue) -> bool:
+        self.outage = None
+        identity = (due.trade_date, due.group)
+        if identity != self.current_due or not self._keep_state:
+            self.current_due = identity
+            self.done.clear()
+            self.holes_asked.clear()
+            self.reported.clear()
+        self._keep_state = False
         results: list[tuple[Contract, DayResult]] = []
         for contract in due.contracts:
-            self.observer.reset()
             key = ContractKey(contract.symbol, contract.expiry)
-            day = due.trade_date.isoformat()
-            try:
-                result = await self.backfill.run(contract, due.trade_date)
-                if not await self.check_bridge(key, day):
-                    return False
+            if key in self.done:
+                self.observer.reset()
                 if not await self._refetch_pending(contract, due):
-                    continue  # the bridge stopped on an older day: this contract waits for the next run
-            except (StoreUnreachableError, StoreReplyError) as exc:
-                await self.report_store(str(exc))
+                    return False
+                continue
+            result = await self._run_contract(contract, due)
+            if result is None:
                 return False
-            except (BridgeClientError, OSError) as exc:
-                await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, key, day, str(exc))
-                return False
-            except Exception as exc:  # noqa: BLE001 - logged with traceback; the next run still happens
-                log_unexpected_error("daily_run", exc)
-                return False
+            self.done.add(key)
             results.append((contract, result))
         await self._check_final(due, results)
+        return await self._finish_holes(due)
+
+    async def _run_contract(self, contract: Contract, due: RunDue) -> DayResult | None:
+        self.observer.reset()
+        key = ContractKey(contract.symbol, contract.expiry)
+        day = due.trade_date.isoformat()
         try:
-            return await self._retry_holes(due)
-        except (StoreUnreachableError, StoreReplyError) as exc:
+            result = await self.backfill.run(contract, due.trade_date)
+            if not await self.check_bridge(key, day):
+                self._stall(key, day)
+                return None
+            self.done.add(key)  # the due day is settled, even if an older day still fails
+            if not await self._refetch_pending(contract, due):
+                return None
+            return result
+        except StoreUnreachableError as exc:
+            self._stall(key, day, "store")
             await self.report_store(str(exc))
+        except StoreReplyError as exc:
+            await self.report_store_error(str(exc))
         except (BridgeClientError, OSError) as exc:
+            self._stall(key, day)
+            await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, key, day, str(exc))
+        except Exception as exc:  # noqa: BLE001 - logged with traceback; the next run still happens
+            self.outage = "unexpected"
+            log_unexpected_error("daily_run", exc)
+        return None
+
+    def _stall(self, key: ContractKey, day: str, outage: str = "bridge") -> None:
+        self.outage = outage
+        self.stall = (f"{key.symbol} {key.expiry}", day)
+
+    async def _finish_holes(self, due: RunDue) -> bool:
+        try:
+            if await self._retry_holes(due):
+                return True
+            self.outage = "bridge"
+        except StoreUnreachableError as exc:
+            self.outage = "store"
+            await self.report_store(str(exc))
+        except StoreReplyError as exc:
+            await self.report_store_error(str(exc))
+        except (BridgeClientError, OSError) as exc:
+            self.outage = "bridge"
             await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, None, None, str(exc))
         except Exception as exc:  # noqa: BLE001 - logged with traceback; the next run still happens
+            self.outage = "unexpected"
             log_unexpected_error("daily_run", exc)
         return False
 
@@ -117,6 +172,10 @@ class DailyRuns:
             group = reference.registry.get(hole.symbol).calendar_group
             if group != due.group:
                 continue
+            asked = (hole.symbol, hole.trade_date)
+            if asked in self.holes_asked:
+                continue
+            self.holes_asked.add(asked)
             self.observer.reset()
             await ask_hole(hole, self.backfill)
             key = ContractKey(hole.symbol, hole.contracts[0].expiry) if hole.contracts else None
@@ -135,15 +194,23 @@ class DailyRuns:
             self.observer.reset()
             await self.backfill.run(contract, day)
             if not await self.check_bridge(key, day.isoformat()):
+                self._stall(key, day.isoformat())
                 return False
         return True
 
     async def report_store(self, detail: str) -> None:
         await self.reporter.send(AlertKind.STORE_UNREACHABLE, None, None, detail)
 
+    async def report_store_error(self, detail: str) -> None:
+        await self.reporter.send(AlertKind.STORE_ERROR, None, None, detail)
+
     async def check_bridge(self, key: ContractKey | None = None, day: str | None = None) -> bool:
         if self.observer.take_failures() == 0:
             return True
+        signal = (key.symbol, key.expiry, day) if key is not None else (None, None, day)
+        if signal in self.reported:
+            return False
+        self.reported.add(signal)
         detail = "bridge did not answer after the configured tries"
         await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, key, day, detail)
         return False

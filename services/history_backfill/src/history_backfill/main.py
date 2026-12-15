@@ -1,78 +1,33 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from time import time_ns
-from typing import Protocol
 
-from bridge_client import BridgeClient, BridgeClientError, ClientConfig
-from bridge_client.events import BridgeEvent
-from contracts.alerts import AlertKind
-from contracts.bar_store import SCHEMA_VERSION, ContractKey, StatusReport
-from contracts.bars import BarMessage
+from bridge_client import BridgeClientError, ClientConfig
 from contracts.reference import ReferenceData, load_reference
-from domain.bar_quality import bar_datetime
-from domain.expiry import Contract, generate_contracts
 from service_kit.logging import log_event
 
-from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, RetryConfig, load_config
+from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, load_config
 from history_backfill.day import DayBackfill
 from history_backfill.dependencies import log_unexpected_error
+from history_backfill.dependency_gate import BridgeLike, BusLike, Dependencies, DependencyGate
 from history_backfill.fetch import DayFetcher
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
-from history_backfill.schedule import AlertReporter, DailyPlanner, DailyRuns, FetchObserver
+from history_backfill.schedule import DailyPlanner, DailyRuns, FetchObserver, RunDue
 from history_backfill.store import (
     STORE_TRANSPORT_ERRORS,
-    AlertPublisher,
-    NatsBus,
     StoreClient,
     StoreReplyError,
     StoreUnreachableError,
 )
-from history_backfill.store.readiness import wait_until_answering
 from history_backfill.windows import ContractWindow
 
 MARKET_DIR = Path(__file__).resolve().parents[4] / "config" / "market"
 NS_PER_SECOND = 1_000_000_000
 STARTUP_ERRORS = (OSError, ValueError, KeyError, TypeError)
-
-
-class BridgeLike(Protocol):
-    events: asyncio.Queue[BridgeEvent]
-
-    async def connect(self) -> None: ...
-
-    async def close(self) -> None: ...
-
-    async def history(self, symbol: str, expiry: str, start: int, end: int) -> tuple[BarMessage, ...]: ...
-
-
-class BusLike(Protocol):
-    async def connect(self) -> None: ...
-
-    async def close(self) -> None: ...
-
-    async def request(self, subject: str, payload: bytes) -> bytes: ...
-
-    async def publish(self, subject: str, payload: bytes) -> None: ...
-
-
-@dataclass(frozen=True, slots=True)
-class Dependencies:
-    """Injection points; tests replace the network, clock and sleep."""
-
-    bridge_factory: Callable[[ClientConfig], BridgeLike] = BridgeClient
-    bus_factory: Callable[[str, float], BusLike] = NatsBus
-    clock: Callable[[], int] = time_ns
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
-    stop: Callable[[], bool] | None = None
-
-
-@dataclass(slots=True)
-class Connection:
-    ready: bool = False
+DEPENDENCY_OUTAGES = frozenset({"bridge", "store"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +36,23 @@ class Runtime:
     sleep: Callable[[float], Awaitable[None]]
     prepare: Callable[[], Awaitable[bool]]
     reset: Callable[[], None]
+    recover: Callable[[str], Awaitable[bool]]
     stop: Callable[[], bool] | None = None
+
+
+@dataclass(slots=True)
+class ResumeState:
+    """Remembers one stalled position, so a resume without progress stops the operation."""
+
+    seen: bool = False
+    position: tuple[str, str] | None = None
+    progress: int = 0
+
+    def repeated(self, position: tuple[str, str] | None, progress: int) -> bool:
+        """True when the same place failed again and nothing new was stored in between."""
+        repeated = self.seen and position == self.position and progress == self.progress
+        self.seen, self.position, self.progress = True, position, progress
+        return repeated
 
 
 def run(
@@ -104,21 +75,9 @@ async def _serve(
     config: BackfillConfig, reference: ReferenceData, market_dir: Path, deps: Dependencies
 ) -> None:
     bus = deps.bus_factory(config.store.nats_url, config.store.request_timeout)
-    reporter = AlertReporter(AlertPublisher(bus), deps.clock)
     client = deps.bridge_factory(client_config(config, market_dir, deps.clock))
-    bus_state = Connection()
-    bridge_state = Connection()
-
-    async def prepare() -> bool:
-        if not bus_state.ready:
-            bus_state.ready = await wait_for_store(bus, reference, config.retry, deps, reporter)
-        bridge_ready = await connect_bridge(client, reporter, bridge_state)
-        return bus_state.ready and bridge_ready
-
-    def reset() -> None:
-        bus_state.ready = False
-        bridge_state.ready = False
-
+    gate = DependencyGate(config, reference, deps, bus, client)
+    reporter = gate.reporter
     try:
         fetcher = DayFetcher(client, deps.clock, deps.sleep, config.retry)
         observer = FetchObserver(fetcher, config.retry.tries)
@@ -129,7 +88,7 @@ async def _serve(
         planner = LoadPlanner(store, windows, config.load.earliest, deps.clock, config.load.request_months)
         load = InitialLoad(planner, backfill, observer, watch)
         runs = DailyRuns(backfill, reporter, observer)
-        runtime = Runtime(deps.clock, deps.sleep, prepare, reset, deps.stop)
+        runtime = Runtime(deps.clock, deps.sleep, gate.prepare, gate.reset, gate.recover, deps.stop)
         await Service(load, DailyPlanner(windows, config.schedule), runs, runtime).run()
     finally:
         await close_dependencies(client, bus)
@@ -144,60 +103,6 @@ async def close_dependencies(client: BridgeLike, bus: BusLike) -> None:
             log_event("close_failed", error=str(exc))
         except Exception as exc:  # noqa: BLE001 - logged with traceback; shutdown keeps going
             log_unexpected_error("close_dependencies", exc)
-
-
-def probe_contracts(reference: ReferenceData, symbol: str, now: int) -> list[Contract]:
-    """Contracts of the symbol for the year of `now`: real expiries for the readiness probe."""
-    instrument = reference.registry.get(symbol)
-    calendar = ContractWindow(reference).calendar(symbol)
-    year = bar_datetime(now).date().year
-    return list(generate_contracts(instrument, calendar, year, year))
-
-
-async def wait_for_store(
-    bus: BusLike,
-    reference: ReferenceData,
-    retry: RetryConfig,
-    deps: Dependencies,
-    reporter: AlertReporter,
-) -> bool:
-    """Waits until the NATS bus connects and `bar_store` answers a status request.
-
-    Retries on the configured schedule until `stop`; the probe asks one day of the first registry
-    contract, so any typed store reply proves the store is answering.
-    """
-    symbol = reference.registry.symbols()[0]
-    expiry = probe_contracts(reference, symbol, deps.clock())[0].expiry
-    day = bar_datetime(deps.clock()).date().isoformat()
-    report = StatusReport(SCHEMA_VERSION, ContractKey(symbol, expiry), day, day, deps.clock())
-
-    async def probe() -> None:
-        try:
-            await bus.connect()
-        except STORE_TRANSPORT_ERRORS as exc:
-            raise StoreUnreachableError(str(exc)) from exc
-        try:
-            await StoreClient(bus, reference.registry).status(report)
-        except StoreReplyError:
-            return  # any typed reply proves the store is answering, even an error
-
-    async def alert_once(detail: str) -> None:
-        await reporter.send(AlertKind.STORE_UNREACHABLE, None, None, detail)
-
-    stop = deps.stop if deps.stop is not None else (lambda: False)
-    return await wait_until_answering(probe, retry, deps.sleep, stop, alert_once)
-
-
-async def connect_bridge(client: BridgeLike, reporter: AlertReporter, state: Connection) -> bool:
-    if state.ready:
-        return True
-    try:
-        await client.connect()
-        state.ready = True
-        return True
-    except (BridgeClientError, OSError) as exc:
-        await reporter.send(AlertKind.BRIDGE_UNREACHABLE, None, None, str(exc))
-        return False
 
 
 def client_config(config: BackfillConfig, market_dir: Path, clock: Callable[[], int]) -> ClientConfig:
@@ -236,29 +141,62 @@ class Service:
                 return
             await self._wait(dues[0].at)
             done_at = dues[0].at
-            try:
-                if not await self.runtime.prepare():
-                    continue
-                for due in dues:
-                    if not await self.runs.execute(due):
-                        self.runtime.reset()
-                        break
-            except Exception as exc:  # noqa: BLE001 - logged with traceback; the next due still runs
-                log_unexpected_error("daily_run", exc)
-                self.runtime.reset()
-                continue
+            await self._run_due_group(dues)
 
     async def _initial(self) -> None:
         try:
-            if not await self.runtime.prepare():
-                return
-            if not await self.load.run():
-                return  # the stop is already reported; the next start resumes the load
-        except (StoreUnreachableError, StoreReplyError) as exc:
+            await self._initial_until_done()
+        except StoreUnreachableError as exc:
             await self.runs.report_store(str(exc))
+        except StoreReplyError as exc:
+            await self.runs.report_store_error(str(exc))
         except Exception as exc:  # noqa: BLE001 - logged with traceback; daily updates still go on
             log_unexpected_error("initial_load", exc)
-        await self.runs.check_bridge()
+
+    async def _initial_until_done(self) -> None:
+        resume = ResumeState()
+        while True:
+            if not await self.runtime.prepare():
+                return  # a setup fault stops this work, not the service
+            if await self.load.run():
+                return
+            if self.load.outage not in DEPENDENCY_OUTAGES:
+                return  # a typed store error or a bug is not an outage to wait for
+            progress = self.load.observer.progress
+            if resume.repeated(self.load.stall, progress):
+                return  # the same place failed again: the next daily run retries that day
+            if not await self.runtime.recover(self.load.outage):
+                return  # a setup fault found while recovering keeps the service alive
+
+    async def _run_due_group(self, dues: Sequence[RunDue]) -> None:
+        for due in dues:
+            if not await self._run_due(due):
+                return
+
+    async def _run_due(self, due: RunDue) -> bool:
+        resume = ResumeState()
+        while True:
+            try:
+                if not await self.runtime.prepare():
+                    self.runtime.reset()
+                    return False
+                completed = await self.runs.execute(due)
+            except Exception as exc:  # noqa: BLE001 - logged with traceback; the next due still runs
+                log_unexpected_error("daily_run", exc)
+                self.runtime.reset()
+                return False
+            if completed:
+                return True
+            if self.runs.outage not in DEPENDENCY_OUTAGES:
+                self.runtime.reset()
+                return False
+            progress = self.runs.observer.progress
+            if resume.repeated(self.runs.stall, progress):
+                return False  # one failed day is enough; the next daily run retries it
+            if not await self.runtime.recover(self.runs.outage):
+                self.runtime.reset()
+                return False
+            self.runs.resume()  # the same due, not a new daily run: keep what is already settled
 
     async def _wait(self, at: int) -> None:
         remaining = (at - self.runtime.clock()) / NS_PER_SECOND

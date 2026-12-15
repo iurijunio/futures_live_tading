@@ -16,14 +16,15 @@ from contracts.reference import ReferenceData
 from daily_support import StepClock
 from domain.bars import to_ns
 from domain.expiry import Contract, generate_contracts
-from history_backfill import main as main_module
 from history_backfill.config import RetryConfig
 from history_backfill.day import DayBackfill
+from history_backfill.dependency_gate import Dependencies, GateAlerts, wait_for_store
 from history_backfill.fetch import FetchOutcome, FetchResult
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
-from history_backfill.main import Dependencies, Runtime, Service, close_dependencies
+from history_backfill.main import Runtime, Service, close_dependencies
 from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue
 from history_backfill.store import AlertPublisher, StoreReplyError, StoreUnreachableError
+from history_backfill.store.readiness import WaitResult
 from nats.errors import NoRespondersError
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -167,7 +168,8 @@ def test_store_failing_during_the_summary_alerts_once_without_crashing(
 
     assert result is True
     found = bus.alerts()
-    assert [alert.kind for alert in found] == [AlertKind.STORE_UNREACHABLE]
+    expected = AlertKind.STORE_ERROR if isinstance(error, StoreReplyError) else AlertKind.STORE_UNREACHABLE
+    assert [alert.kind for alert in found] == [expected]
     assert str(error) in found[0].detail
 
 
@@ -269,11 +271,13 @@ def test_daily_run_store_failure_alerts_once_and_returns_false(
     due = RunDue(CLOCK_NS, DAY, group, (contract,))
 
     backfill = cast(DayBackfill, FailingBackfill(error))
-    result = asyncio.run(DailyRuns(backfill, reporter, observer).execute(due))
+    runs = DailyRuns(backfill, reporter, observer)
+    result = asyncio.run(runs.execute(due))
 
     assert result is False
+    assert runs.outage is None  # a typed reply is not an outage to wait and retry in place
     found = bus.alerts()
-    assert [alert.kind for alert in found] == [AlertKind.STORE_UNREACHABLE]
+    assert [alert.kind for alert in found] == [AlertKind.STORE_ERROR]
     assert str(error) in found[0].detail
 
 
@@ -288,9 +292,9 @@ def test_wait_for_store_accepts_a_typed_store_error_reply(reference: ReferenceDa
     deps = Dependencies(clock=_clock, sleep=sleep, stop=lambda: False)
     reporter = AlertReporter(AlertPublisher(bus), _clock)
 
-    ready = asyncio.run(main_module.wait_for_store(cast(Any, bus), reference, RETRY, deps, reporter))
+    ready = asyncio.run(wait_for_store(cast(Any, bus), reference, RETRY, deps, GateAlerts(reporter)))
 
-    assert ready is True
+    assert ready is WaitResult.ANSWERED
     assert sleeps == []
     assert bus.alerts() == []
 
@@ -306,13 +310,12 @@ class FailingLoad:
 class RecordingRuns:
     def __init__(self) -> None:
         self.details: list[str] = []
-        self.bridge_checks = 0
 
     async def report_store(self, detail: str) -> None:
         self.details.append(detail)
 
-    async def check_bridge(self) -> None:
-        self.bridge_checks += 1
+    async def report_store_error(self, detail: str) -> None:
+        self.details.append(detail)
 
 
 async def _ready() -> bool:
@@ -321,7 +324,7 @@ async def _ready() -> bool:
 
 def test_initial_service_step_handles_a_store_dependency_failure() -> None:
     runs = RecordingRuns()
-    runtime = Runtime(_clock, cast(Any, None), _ready, lambda: None, None)
+    runtime = Runtime(_clock, cast(Any, None), _ready, lambda: None, _ready)
     error = StoreUnreachableError("nats request timed out")
     service = Service(
         cast(InitialLoad, FailingLoad(error)),
@@ -333,14 +336,13 @@ def test_initial_service_step_handles_a_store_dependency_failure() -> None:
     asyncio.run(service._initial())
 
     assert runs.details == ["nats request timed out"]
-    assert runs.bridge_checks == 1
 
 
 def test_initial_service_step_logs_unexpected_error_without_a_store_alert(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     runs = RecordingRuns()
-    runtime = Runtime(_clock, cast(Any, None), _ready, lambda: None, None)
+    runtime = Runtime(_clock, cast(Any, None), _ready, lambda: None, _ready)
     service = Service(
         cast(InitialLoad, FailingLoad(ValueError("bug in load"))),
         cast(Any, None),
@@ -351,7 +353,6 @@ def test_initial_service_step_logs_unexpected_error_without_a_store_alert(
     asyncio.run(service._initial())
 
     assert runs.details == []
-    assert runs.bridge_checks == 1
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     unexpected = [line for line in lines if line["event"] == "unexpected_error"]
     assert len(unexpected) == 1

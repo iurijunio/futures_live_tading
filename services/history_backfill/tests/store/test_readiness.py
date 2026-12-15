@@ -6,7 +6,7 @@ import json
 import pytest
 from history_backfill.config import RetryConfig
 from history_backfill.store import StoreUnreachableError
-from history_backfill.store.readiness import wait_schedule, wait_until_answering
+from history_backfill.store.readiness import WaitContext, WaitResult, wait_for_dependency, wait_schedule
 from nats.errors import NoRespondersError
 
 RETRY = RetryConfig(first_wait=0.5, factor=2.0, tries=3)
@@ -19,9 +19,7 @@ def test_wait_schedule_follows_retry_and_keeps_the_longest_wait() -> None:
     assert wait_schedule(RETRY) == [0.5, 1.0, 2.0]
 
 
-def test_wait_until_answering_logs_each_try_and_alerts_once(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_wait_logs_each_try_and_alerts_once(capsys: pytest.CaptureFixture[str]) -> None:
     sleeps: list[float] = []
     alerts: list[str] = []
     attempts = 0
@@ -39,9 +37,10 @@ def test_wait_until_answering_logs_each_try_and_alerts_once(
     async def on_first_failure(detail: str) -> None:
         alerts.append(detail)
 
-    ready = asyncio.run(wait_until_answering(probe, RETRY, sleep, lambda: False, on_first_failure))
+    context = WaitContext(RETRY, sleep, lambda: False, on_first_failure)
+    result = asyncio.run(wait_for_dependency(probe, context))
 
-    assert ready is True
+    assert result is WaitResult.ANSWERED
     assert sleeps == [0.5, 1.0, 2.0, 2.0, 2.0]
     assert len(alerts) == 1
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -74,9 +73,10 @@ def test_unexpected_error_is_logged_with_traceback_and_not_retried(
         stop_checks[0] += 1
         return stop_checks[0] > STOP_AFTER_CHECKS
 
-    ready = asyncio.run(wait_until_answering(probe, RETRY, sleep, stop, on_first_failure))
+    context = WaitContext(RETRY, sleep, stop, on_first_failure)
+    result = asyncio.run(wait_for_dependency(probe, context))
 
-    assert ready is False
+    assert result is WaitResult.FATAL
     assert attempts == 1
     assert sleeps == []
     assert alerts == []
@@ -88,9 +88,10 @@ def test_unexpected_error_is_logged_with_traceback_and_not_retried(
     assert "ValueError: bad probe" in unexpected[0]["traceback"]
 
 
-def test_wait_until_answering_stops_when_the_service_stops() -> None:
+def test_wait_stops_when_the_service_stops() -> None:
     async def probe() -> None:
-        raise TimeoutError("nats request timed out")
+        cause = TimeoutError("nats request timed out")
+        raise StoreUnreachableError(str(cause)) from cause
 
     async def sleep(seconds: float) -> None:
         return None
@@ -104,6 +105,30 @@ def test_wait_until_answering_stops_when_the_service_stops() -> None:
         stops[0] += 1
         return stops[0] > 1
 
-    ready = asyncio.run(wait_until_answering(probe, RETRY, sleep, stop, on_first_failure))
+    context = WaitContext(RETRY, sleep, stop, on_first_failure)
+    result = asyncio.run(wait_for_dependency(probe, context))
 
-    assert ready is False
+    assert result is WaitResult.STOPPED
+    assert stops[0] == STOP_AFTER_CHECKS
+
+
+def test_fatal_callback_stops_the_wait_without_a_sleep() -> None:
+    sleeps: list[float] = []
+
+    async def probe() -> None:
+        raise ValueError("setup fault")
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    async def on_first_failure(detail: str) -> None:
+        return None
+
+    async def fatal(exc: Exception) -> bool:
+        return isinstance(exc, ValueError)
+
+    context = WaitContext(RETRY, sleep, lambda: False, on_first_failure, on_fatal=fatal)
+    result = asyncio.run(wait_for_dependency(probe, context))
+
+    assert result is WaitResult.FATAL
+    assert sleeps == []

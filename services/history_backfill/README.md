@@ -15,8 +15,33 @@ NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.main
 
 The token is read only from `NT_BRIDGE_TOKEN`; startup exits with an error if it is missing or a
 config or registry value is invalid. Once the initial load is done the loop sleeps to each group's
-daily run, `schedule.update_delay_hours` after its session closes. A bridge or NATS outage is logged and alerted and the failed run stays
-pending; the loop never exits for either. Stop it with Ctrl+C.
+daily run, `schedule.update_delay_hours` after its session closes. Stop it with Ctrl+C.
+
+## Waiting for dependencies
+
+Before the initial load and before each daily run the service waits until the store answers
+`bar_store.status` and the bridge connects and answers a history request. An outage means the
+dependency itself does not answer: a missing listener, timeout, `data_disconnected` price feed or
+incomplete reply is retried with the `[retry]` waits, with the longest wait repeated until it
+answers or `stop` is requested. The same shared wait is used for the store and the bridge. One
+`bridge_unreachable` or `store_unreachable` alert is sent per outage; each try logs
+`<dependency>_not_answering` and the successful try logs `<dependency>_answering`. A typed
+`store_error` reply is reported as `store_error` without waiting or looping; only an unreachable
+store waits.
+
+A load interrupted by an outage waits and resumes from what is stored. A daily run that loses a
+dependency waits and runs that same due run again, starting at the contract/day that failed and
+skipping what that due already settled; holes already asked in that due are not asked again. A due
+that arrived while waiting runs right after. When the dependency answers but one range/day keeps
+failing, the work resumes once; if the same contract and day fail again without progress, that load
+or due run stops with one alert and the next daily run retries the day. Daily runs still go on.
+
+A setup fault (a rejected token, bad protocol version, simulated feed, unknown contract fault or an
+unexpected error in our code) stops the wait with one alert but never ends the service: the next
+daily run tries once more. A bridge that refuses a new hello because another client is still
+connected, or closes the session, is waited out rather than treated as a setup fault. The gate, the
+probes and the waits live in `dependency_gate.py`; the shared wait loop lives in
+`store/readiness.py`.
 
 ## Configuration
 
@@ -25,7 +50,8 @@ pending; the loop never exits for either. Stop it with Ctrl+C.
 - `bridge.host`, `bridge.port` - TCP endpoint of the NinjaTrader AddOn.
 - `bridge.history_timeout` - seconds for one history reply (default 60).
 - `store.nats_url`, `store.request_timeout` - bus endpoint and request timeout in seconds.
-- `retry.first_wait`, `retry.factor`, `retry.tries` - growing retry waits for a failed range.
+- `retry.first_wait`, `retry.factor`, `retry.tries` - growing retry waits for a failed range and
+  for waiting on the store or bridge at start and on daily runs.
 - `schedule.update_delay_hours` - delay after each calendar group's session close for the one daily
   run (default 15). It is timed from `domain.calendar.session_close`.
 - `load.earliest` - optional earliest trade date per symbol; nothing older is asked.

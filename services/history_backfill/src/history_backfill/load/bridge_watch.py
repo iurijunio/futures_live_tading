@@ -17,9 +17,16 @@ class BridgeWatch:
         self.reporter = reporter
         self.limit = limit
         self.position: tuple[ContractKey, str] | None = None
+        self.reported: set[tuple[str | None, str | None, str | None]] = set()  # one per position
 
     def at(self, contract: Contract, day: date) -> None:
         self.position = (ContractKey(contract.symbol, contract.expiry), day.isoformat())
+
+    def reset(self) -> None:
+        self.position = None
+        if self.observer is not None:
+            self.observer.reset()
+            self.observer.streak = 0
 
     @property
     def stalled(self) -> bool:
@@ -27,11 +34,15 @@ class BridgeWatch:
 
     async def report_stall(self) -> None:
         key, day = self.position if self.position is not None else (None, None)
+        signal = (key.symbol, key.expiry, day) if key is not None else (None, None, day)
+        if signal in self.reported:
+            return
+        self.reported.add(signal)
         where = (
             "before the first day" if key is None or day is None else f"at {key.symbol} {key.expiry} {day}"
         )
         detail = (
             f"initial load stopped {where} after {self.limit} bridge requests failed in a row; "
-            "the next start resumes it"
+            "waiting for the bridge to answer before resuming"
         )
         await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, key, day, detail)
