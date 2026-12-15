@@ -35,6 +35,7 @@ from domain.expiry import Contract
 from service_kit.logging import log_event
 
 from history_backfill.fetch import DayFetcher, FetchResult
+from history_backfill.holes import HoleTracker
 from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError, holds_bars
 from history_backfill.windows import ContractWindow
 
@@ -117,6 +118,7 @@ class DayBackfill:
         self.clock = clock
         self._unknown_alerted: set[ContractKey] = set()
         self._unknown_held_alerted: set[ContractKey] = set()
+        self.holes = HoleTracker()
 
     async def run(self, contract: Contract, trade_date: date) -> DayResult:
         schedule, holidays = self._calendar(contract)
@@ -130,6 +132,18 @@ class DayBackfill:
         result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
         return await self.settle(contract, trade_date, result, (start, end))
 
+    async def retry_hole(self, contract: Contract, trade_date: date) -> DayResult:
+        """Asks a known hole again; an empty answer changes nothing, bars are written and marked."""
+        schedule, holidays = self._calendar(contract)
+        session = expected_minutes(trade_date, schedule)
+        if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED or not session:
+            return DayResult(trade_date, empty=True)
+        start, end = to_ns(session[0].start), to_ns(session[-1].end)
+        result = await self.fetcher.fetch_range(contract.symbol, contract.expiry, start, end)
+        if not result.bars:
+            return DayResult(trade_date, empty=True)
+        return await self.settle(contract, trade_date, result, (start, end))
+
     async def settle(
         self,
         contract: Contract,
@@ -137,10 +151,7 @@ class DayBackfill:
         result: FetchResult,
         span: tuple[int, int],
     ) -> DayResult:
-        """Writes the day's bars from a fetch that covered `span`, then marks the day when allowed.
-
-        The fetch may be one day's session or a wider range the caller split locally.
-        """
+        """Writes bars from a fetch covering `span`, then marks the day when allowed."""
         schedule, holidays = self._calendar(contract)
         day = trade_date.isoformat()
         key = ContractKey(contract.symbol, contract.expiry)

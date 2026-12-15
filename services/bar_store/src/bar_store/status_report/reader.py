@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
-from contracts.bar_files import FileManifest, current_files
+from contracts.bar_files import MANIFEST_FILE, FileManifest, current_files
 from contracts.bar_store import (
     SCHEMA_VERSION,
     CalendarRow,
@@ -24,12 +24,15 @@ from domain.bar_status import (
     DayReport,
     DayStatus,
     DayStatusInput,
+    as_utc,
     build_day_report,
+    contract_life_status,
     final_is_active,
+    unverified_last_day,
 )
 from domain.bars import to_ns
+from domain.calendar import CalendarStatus, WeeklySchedule, expected_minutes
 from domain.calendar import MinuteRange as DomainMinuteRange
-from domain.calendar import WeeklySchedule, expected_minutes
 
 from bar_store.batch_write.models import ContractContext
 from bar_store.batch_write.resolve import contract as resolve_contract
@@ -63,6 +66,8 @@ class StatusReader:
         self.store = store
         self.reference = reference
         self.cache = StatusCache()
+        self._manifest_payload: bytes | None = None
+        self._manifest_value: FileManifest | None = None
 
     def last_ts(self, message: LastTs) -> LastTsResult:
         ctx = self._context(message.contract)
@@ -75,8 +80,13 @@ class StatusReader:
         ctx = self._context(message.contract)
         first, last, as_of = _bounds(message)
         days = _report_days(first, last, ctx.schedule)
-        preliminary = {day: build_day_report(_request(ctx, day, as_of, DayFacts())) for day in days}
-        detailed = tuple(day for day in days if preliminary[day].status in DETAILED_DAYS)
+        statuses = {day: _preliminary_status(ctx, day, as_of) for day in days}
+        detailed = tuple(day for day in days if statuses[day] in DETAILED_DAYS)
+        preliminary = {
+            day: build_day_report(_request(ctx, day, as_of, DayFacts()))
+            for day in days
+            if statuses[day] not in DETAILED_DAYS
+        }
         candidates = group_check.contexts(self.reference, ctx, detailed)
         data = self._load(ctx, candidates, first, last)
         check = group_check.check(data, ctx, candidates)
@@ -114,10 +124,17 @@ class StatusReader:
         return resolve_contract(self.reference, key.symbol, key.expiry)
 
     def _manifest(self) -> FileManifest:
-        manifest = current_files(self.store.config.data_dir)
-        if manifest is None:
+        path = self.store.config.data_dir / MANIFEST_FILE
+        payload = path.read_bytes()
+        if payload != self._manifest_payload:
+            manifest = current_files(self.store.config.data_dir)
+            if manifest is None:
+                raise StorageError("no committed generation exists")
+            self._manifest_payload = payload
+            self._manifest_value = manifest
+        if self._manifest_value is None:
             raise StorageError("no committed generation exists")
-        return manifest
+        return self._manifest_value
 
 
 def _report(work: ReportContext, day: date) -> tuple[DayReport, bool]:
@@ -148,6 +165,23 @@ def _request(
         as_of=as_of,
         facts=facts,
     )
+
+
+def _preliminary_status(ctx: ContractContext, day: date, as_of: datetime) -> DayStatus:
+    session = expected_minutes(day, ctx.schedule)
+    life = contract_life_status(ctx.contract, session)
+    if life is not None:
+        return life
+    kind = ctx.holidays.day_kind(day)
+    if kind is CalendarStatus.UNKNOWN:
+        return DayStatus.UNKNOWN_CALENDAR
+    if unverified_last_day(ctx.contract, ctx.schedule, day):
+        return DayStatus.UNVERIFIED_CALENDAR
+    if kind is CalendarStatus.HOLIDAY_CLOSED:
+        return DayStatus.CLOSED
+    if session and as_utc(as_of) < session[-1].end:
+        return DayStatus.IN_PROGRESS
+    return DayStatus.NO_DATA
 
 
 def _bounds(message: StatusReport) -> tuple[date, date, datetime]:

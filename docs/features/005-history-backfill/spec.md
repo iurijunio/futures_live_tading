@@ -37,6 +37,16 @@ per contract.
   cannot be told apart from a listed month the source never carries: alert and go on with the
   older contracts of the symbol.
 - **A day that failed** is fetched again by the next start or the next daily update. No manual step.
+- **A hole at the source:** a day is a hole when the calendar has a session, the symbol has bars on an
+  earlier and on a later day, and no contract of the symbol has a bar on that day. A day that is empty
+  on one contract while another contract of the symbol has bars is normal. A `holiday_closed` row is
+  never a hole. An `early_close` row with no bars is a hole when another symbol of the same calendar
+  group has bars that day; with no other symbol of the group trading it stays a normal holiday. The
+  rule does not depend on the order the symbols are walked. A hole is asked again once per service start and once
+  per daily run, for the contract or contracts that traded most around it (bars on both sides of the
+  hole), not for every contract. Days already stored as `final_no_data` are covered without a manual
+  step; bars arriving on a hole day are stored and the day becomes final, and the final-day guard for
+  days that have bars is not weakened. Each hole is logged as `hole_found` and `hole_filled`.
 - **Daily update timing:** one download per closed session, `schedule.update_delay_hours` after the
   close (owner choice: 15 hours, so NinjaTrader's late corrections are included). Timing comes from
   each calendar group's schedule; nothing fixed in code.
@@ -49,9 +59,10 @@ per contract.
 - The service keeps no state of its own: it asks `bar_store.status` what is missing.
 
 ## Alerts
-On `alerts.history_backfill` (and as a JSON log line): kind, contract or none, day or none, detail,
-time. Kinds: `bridge_unreachable`, `store_unreachable`, `store_error`, `final_day_guard`,
-`day_not_final`.
+On `alerts.history_backfill` (and as a JSON log line; alert schema version 2): kind, contract or none,
+day or none, detail, time. Kinds: `bridge_unreachable`, `store_unreachable`, `store_error`,
+`final_day_guard`, `day_not_final`, `source_hole`. One `source_hole` alert per symbol per start lists
+its holes as date ranges in `detail`.
 
 ## Removed (does not serve the goal)
 - The manual range command (`history_backfill.command`, `--from/--to/--force`) and its exit codes.

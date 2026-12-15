@@ -35,7 +35,9 @@ def test_fixture_round_trips() -> None:
 
 def test_unknown_version_is_rejected() -> None:
     payload = FIXTURE.read_bytes().replace(
-        b'"schema_version":1', f'"schema_version":{NEXT_VERSION}'.encode(), 1
+        f'"schema_version":{SCHEMA_VERSION}'.encode(),
+        f'"schema_version":{NEXT_VERSION}'.encode(),
+        1,
     )
 
     with pytest.raises(UnknownAlertVersionError) as error:

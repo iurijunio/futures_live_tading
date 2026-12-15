@@ -11,6 +11,7 @@ from domain.expiry import Contract
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.dependencies import log_unexpected_error
 from history_backfill.fetch import DayFetcher, FetchOutcome, FetchResult
+from history_backfill.holes.retry import ask_hole
 from history_backfill.schedule.planner import RunDue
 from history_backfill.store import AlertPublisher, StoreReplyError, StoreUnreachableError
 
@@ -100,6 +101,27 @@ class DailyRuns:
                 return False
             results.append((contract, result))
         await self._check_final(due, results)
+        try:
+            return await self._retry_holes(due)
+        except (StoreUnreachableError, StoreReplyError) as exc:
+            await self.report_store(str(exc))
+        except (BridgeClientError, OSError) as exc:
+            await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, None, None, str(exc))
+        except Exception as exc:  # noqa: BLE001 - logged with traceback; the next run still happens
+            log_unexpected_error("daily_run", exc)
+        return False
+
+    async def _retry_holes(self, due: RunDue) -> bool:
+        reference = self.backfill.windows.reference
+        for hole in self.backfill.holes.active():
+            group = reference.registry.get(hole.symbol).calendar_group
+            if group != due.group:
+                continue
+            self.observer.reset()
+            await ask_hole(hole, self.backfill)
+            key = ContractKey(hole.symbol, hole.contracts[0].expiry) if hole.contracts else None
+            if not await self.check_bridge(key, hole.trade_date.isoformat()):
+                return False
         return True
 
     async def _refetch_pending(self, contract: Contract, due: RunDue) -> bool:

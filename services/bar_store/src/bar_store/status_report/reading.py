@@ -11,7 +11,7 @@ from urllib.parse import unquote
 import duckdb
 from contracts.bar_files import FileManifest, TableName
 from domain.bar_quality import bar_datetime
-from domain.bar_status import normalize_ranges
+from domain.bar_status import FetchCoverage, normalize_ranges
 from domain.bars import NS_PER_MINUTE, to_ns
 from domain.calendar import MinuteRange
 
@@ -29,9 +29,9 @@ type BarFileData = dict[BarKey, tuple[BarRanges, int]]
 class QueryData:
     bars: Mapping[BarKey, tuple[MinuteRange, ...]]
     counts: Mapping[BarKey, int]
-    fetch: tuple[Row, ...]
-    final: tuple[Row, ...]
-    gaps: tuple[Row, ...]
+    coverage: Mapping[ContractPair, FetchCoverage]
+    final: Mapping[tuple[str, str, date], Row]
+    gaps: Mapping[ContractPair, tuple[Row, ...]]
 
 
 class StatusCache:
@@ -104,7 +104,7 @@ class ManifestReader:
         return QueryData(
             bars=bars,
             counts=counts,
-            fetch=self._fetch(group, pairs),
+            coverage=self._coverage(pairs),
             final=self._final(group, pairs, first, last),
             gaps=self._gaps(group, pairs),
         )
@@ -144,18 +144,20 @@ class ManifestReader:
                     counts[key] = count
         return bars, counts
 
-    def _fetch(self, symbols: tuple[str, ...], pairs: tuple[ContractPair, ...]) -> tuple[Row, ...]:
-        if not symbols:
-            return ()
-        symbol_set = set(symbols)
-        rows: list[Row] = []
+    def _coverage(self, pairs: tuple[ContractPair, ...]) -> dict[ContractPair, FetchCoverage]:
+        ranges_by_contract: dict[ContractPair, list[MinuteRange]] = {}
         for path in self._table_paths(TableName.FETCH_RECORDS, pairs):
-            rows.extend(
-                row
-                for row in self.cache.table_file(TableName.FETCH_RECORDS, self.data_dir, path)
-                if row["symbol"] in symbol_set
-            )
-        return tuple(rows)
+            for row in self.cache.table_file(TableName.FETCH_RECORDS, self.data_dir, path):
+                if not row["complete"] or not row["connected_before"] or not row["connected_after"]:
+                    continue
+                pair = (str(row["symbol"]), str(row["expiry"]))
+                ranges_by_contract.setdefault(pair, []).append(
+                    MinuteRange(
+                        bar_datetime(int(row["requested_start"])),
+                        bar_datetime(int(row["requested_end"])),
+                    )
+                )
+        return {pair: FetchCoverage(normalize_ranges(ranges)) for pair, ranges in ranges_by_contract.items()}
 
     def _final(
         self,
@@ -163,31 +165,31 @@ class ManifestReader:
         pairs: tuple[ContractPair, ...],
         first: date,
         last: date,
-    ) -> tuple[Row, ...]:
+    ) -> dict[tuple[str, str, date], Row]:
         if not symbols:
-            return ()
+            return {}
         symbol_set = set(symbols)
-        rows: list[Row] = []
+        rows: dict[tuple[str, str, date], Row] = {}
         for path in self._table_paths(TableName.FINAL_MARKS, pairs):
-            rows.extend(
-                row
-                for row in self.cache.table_file(TableName.FINAL_MARKS, self.data_dir, path)
-                if row["symbol"] in symbol_set and first <= row["trade_date"] <= last
-            )
-        return tuple(rows)
+            for row in self.cache.table_file(TableName.FINAL_MARKS, self.data_dir, path):
+                day = row["trade_date"]
+                if row["symbol"] in symbol_set and first <= day <= last:
+                    rows[(str(row["symbol"]), str(row["expiry"]), day)] = row
+        return rows
 
-    def _gaps(self, symbols: tuple[str, ...], pairs: tuple[ContractPair, ...]) -> tuple[Row, ...]:
+    def _gaps(
+        self, symbols: tuple[str, ...], pairs: tuple[ContractPair, ...]
+    ) -> dict[ContractPair, tuple[Row, ...]]:
         if not symbols:
-            return ()
+            return {}
         symbol_set = set(symbols)
-        rows: list[Row] = []
+        grouped: dict[ContractPair, list[Row]] = {}
         for path in self._table_paths(TableName.KNOWN_GAPS, pairs):
-            rows.extend(
-                row
-                for row in self.cache.table_file(TableName.KNOWN_GAPS, self.data_dir, path)
-                if row["symbol"] in symbol_set
-            )
-        return tuple(rows)
+            for row in self.cache.table_file(TableName.KNOWN_GAPS, self.data_dir, path):
+                if row["symbol"] in symbol_set:
+                    pair = (str(row["symbol"]), str(row["expiry"]))
+                    grouped.setdefault(pair, []).append(row)
+        return {pair: tuple(rows) for pair, rows in grouped.items()}
 
     def _bar_paths(self, symbols: set[str], years: set[int] | None) -> list[str]:
         selected: list[str] = []
@@ -215,43 +217,38 @@ class ManifestReader:
             target = self.data_dir / path
             if not target.is_file():
                 raise FileNotFoundError(f"manifest lists a missing file: {path}")
-            files.append(target.as_posix())
+            files.append(path)
         return files
 
 
 def _read_bar_file(connection: duckdb.DuckDBPyConnection, path: Path) -> BarFileData:
-    sql = (
-        "SELECT symbol, expiry, trade_date, epoch_ns(ts) FROM read_parquet(?) "
-        "ORDER BY symbol, expiry, trade_date, ts"
-    )
-    rows = _query(connection, sql, [path.as_posix()])  # rows sorted so contiguous minutes group in one pass
-    result: BarFileData = {}
-    current: BarKey | None = None
-    start = end = count = 0
-    ranges: list[MinuteRange] = []
-
-    def flush() -> None:
-        nonlocal ranges
-        if current is not None:
-            ranges.append(MinuteRange(bar_datetime(start), bar_datetime(end)))
-            result[current] = (tuple(ranges), count)
-        ranges = []
-
-    for symbol, expiry, day, value in rows:
+    sql = """
+        WITH ordered AS (
+            SELECT symbol, expiry, trade_date, epoch_ns(ts) AS ns,
+                epoch_ns(ts) - ? * (
+                    row_number() OVER (
+                        PARTITION BY symbol, expiry, trade_date ORDER BY ts
+                    ) - 1
+                ) AS grp
+            FROM read_parquet(?)
+        )
+        SELECT symbol, expiry, trade_date, min(ns), max(ns), count(*)
+        FROM ordered
+        GROUP BY symbol, expiry, trade_date, grp
+        ORDER BY symbol, expiry, trade_date, min(ns)
+    """
+    rows = _query(connection, sql, [NS_PER_MINUTE, path.as_posix()])
+    grouped: dict[BarKey, tuple[list[MinuteRange], int]] = {}
+    for symbol, expiry, day, start, end, count in rows:
         key = (str(symbol), str(expiry), day)
-        timestamp = int(value)
-        if key != current:
-            flush()
-            current = key
-            start, end, count = timestamp, timestamp + NS_PER_MINUTE, 1
-        elif timestamp <= end:
-            end = max(end, timestamp + NS_PER_MINUTE)
-            count += 1
+        minute_range = MinuteRange(bar_datetime(int(start)), bar_datetime(int(end) + NS_PER_MINUTE))
+        entry = grouped.get(key)
+        if entry is None:
+            grouped[key] = ([minute_range], int(count))
         else:
-            ranges.append(MinuteRange(bar_datetime(start), bar_datetime(end)))
-            start, end, count = timestamp, timestamp + NS_PER_MINUTE, count + 1
-    flush()
-    return result
+            entry[0].append(minute_range)
+            grouped[key] = (entry[0], entry[1] + int(count))
+    return {key: (tuple(ranges), count) for key, (ranges, count) in grouped.items()}
 
 
 def _read_table_file(connection: duckdb.DuckDBPyConnection, table: TableName, path: Path) -> tuple[Row, ...]:

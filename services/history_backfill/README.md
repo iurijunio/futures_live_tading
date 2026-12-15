@@ -55,10 +55,27 @@ source returns on a day the calendar has no session are not stored and are logge
 and day as `bars_on_closed_day` with count, first and last timestamp.
 
 `bar_store.status` replies stop near 1 MB; the client asks again from the day after the last one
-answered. Alerts are `BackfillAlert` messages published on `alerts.history_backfill`, with the same
-fields in a JSON log line: `final_day_guard`, `bridge_unreachable`, `store_unreachable`,
-`store_error` and `day_not_final` (a day still not final after its daily run). Store errors
-and unexpected reply types are raised to the caller.
+answered. Alerts are `BackfillAlert` messages published on `alerts.history_backfill` (schema version
+2), with the same fields in a JSON log line: `final_day_guard`, `bridge_unreachable`,
+`store_unreachable`, `store_error`, `day_not_final` (a day still not final after its daily run) and
+`source_hole`. Store errors and unexpected reply types are raised to the caller.
+
+## Source holes
+
+A hole is a session day with bars on earlier and later days for the same symbol but no bars on any
+contract of that symbol. Days empty on one contract while another contract of the symbol has bars
+are normal. `holiday_closed` days are never holes; an `early_close` day with no bars is a hole when
+another symbol of the same calendar group has bars that day, and otherwise stays a normal holiday.
+The initial load records every symbol's observed bar coverage before checking holes, so the result
+is the same whichever symbol is walked first. It logs each hole as `hole_found`, sends one
+`source_hole` alert per symbol per start listing its holes as date ranges, and asks each hole again
+once, only for the contract or contracts with bars on both sides of the hole.
+The daily run asks the still-open holes of its calendar group once more. Bars that arrive are written
+and marked final, which logs `hole_filled`; an empty answer leaves the day as it was and does not
+repeat the alert. Days already stored as `final_no_data` are included without weakening the
+final-day guard for days that hold bars. If the source answers `unknown_contract` for a contract
+with no bars, the rest of its expiry stop cycle is marked empty without asking the bridge again, so
+later starts stop at the same point instead of asking one older month.
 
 ## Tests
 

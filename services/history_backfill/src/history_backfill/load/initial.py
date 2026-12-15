@@ -10,7 +10,9 @@ from service_kit.logging import log_event
 
 from history_backfill.day import DayBackfill, DayInput, DayResult
 from history_backfill.dependencies import log_unexpected_error
-from history_backfill.fetch import FetchResult
+from history_backfill.fetch import FetchOutcome, FetchResult
+from history_backfill.holes import ranges_text
+from history_backfill.holes.retry import ask_hole
 from history_backfill.load.bridge_watch import BridgeWatch
 from history_backfill.load.planner import DayClass, LoadPlanner, classify, holds_data
 from history_backfill.load.summary import summarize
@@ -47,10 +49,17 @@ class InitialLoad:
         The summary is logged however the load ends.
         """
         self.store_reported = False
+        if self.backfill is not None:
+            self.backfill.holes.begin_start()
         try:
-            for symbol in self.planner.symbols():
+            symbols = self.planner.symbols()
+            for symbol in symbols:
                 if not await self._load_symbol(symbol):
                     return False
+            for symbol in symbols:
+                await self._retry_holes(symbol)
+                if self._stopped():
+                    return await self._stop(symbol)
             return True
         except (StoreUnreachableError, StoreReplyError) as exc:
             await self._report_store(str(exc))
@@ -128,7 +137,22 @@ class InitialLoad:
                 misses += 1
                 if misses >= limit:
                     break
+        if self._stopped():
+            return await self._stop(symbol)
         return True
+
+    async def _retry_holes(self, symbol: str) -> None:
+        holes = self.backfill.holes.detect(symbol, self.planner.windows.reference)
+        if not holes:
+            return
+        dates = ranges_text([hole.trade_date for hole in holes])
+        await self.watch.reporter.send(
+            AlertKind.SOURCE_HOLE, None, None, f"source holes for {symbol}: {dates}"
+        )
+        for hole in holes:
+            await ask_hole(hole, self.backfill)
+            if self._stopped():
+                return
 
     def _stopped(self) -> bool:
         return self.fault or self.watch.stalled
@@ -153,21 +177,48 @@ class InitialLoad:
         found = False
         empties = 0
         key = (contract.symbol, contract.expiry)
+        stop_after_unknown = False
         for first, last in self.planner.ranges(contract):
             if self._stopped():
                 return found
             self.reach[key] = min(first, self.reach.get(key, first))
             days = await self.planner.status(contract, first, last)
+            self.backfill.holes.observe(contract, days)
+            if stop_after_unknown:
+                await self._mark_unknown_days(contract, days)
+                empties += 1
+                if empties >= limit:
+                    return found
+                continue
             unknown, held, pending = await self._range(contract, first, last, days)
             if held:
                 found, empties = True, 0
             elif not pending:
                 empties += 1  # every day answered with no bars, or nothing to answer
             if unknown:
-                return found or await self._stored(contract)  # the source does not know it: the store decides
+                has_bars = found or await self._stored(contract)
+                if pending or has_bars:
+                    return has_bars
+                stop_after_unknown = True
+                if empties >= limit:
+                    return found
+                continue
             if empties >= limit:
                 return found
         return found
+
+    async def _mark_unknown_days(self, contract: Contract, days: list[StatusDay]) -> None:
+        """The source does not know the contract: finish its stop cycle without asking it again."""
+        pending = [date.fromisoformat(day.trade_date) for day in days if classify(day) is DayClass.PENDING]
+        if not pending:
+            return
+        outcome = FetchOutcome(True, True, True, 1, self.backfill.clock(), unknown_contract=True)
+        inputs = []
+        for day in pending:
+            start, end = self.planner.session_span(contract.symbol, day)
+            inputs.append(DayInput(day, FetchResult((), outcome), (start, end)))
+        results = await self.backfill.settle_many(contract, inputs)
+        self.fault = self.fault or any(result.fault for result in results)
 
     async def _stored(self, contract: Contract) -> bool:
         """True when the store already holds bars for the contract, anywhere in its history."""

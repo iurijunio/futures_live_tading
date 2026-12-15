@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from contracts.alerts import AlertKind, BackfillAlert, encode_alert
+from contracts.alerts import SCHEMA_VERSION, AlertKind, BackfillAlert, encode_alert
 from contracts.bar_store import ContractKey
 from contracts.subjects import ALERTS_HISTORY_BACKFILL
 from service_kit.logging import log_event
@@ -31,7 +31,7 @@ class AlertPublisher:
     ) -> None:
         fields = None if contract is None else {"symbol": contract.symbol, "expiry": contract.expiry}
         alert = BackfillAlert(
-            schema_version=1,
+            schema_version=SCHEMA_VERSION,
             kind=kind,
             contract=contract,
             trade_date=trade_date,

@@ -3,6 +3,7 @@ import json
 
 import pytest
 from backfill_support import FakeBus, contract_key
+from contracts.alerts import SCHEMA_VERSION as ALERT_SCHEMA_VERSION
 from contracts.alerts import AlertKind, BackfillAlert, decode_alert
 from contracts.bar_store import ContractKey
 from contracts.reference import ReferenceData
@@ -30,7 +31,7 @@ def test_alert_is_published_and_logged(reference: ReferenceData, capsys: pytest.
         assert subject == ALERTS_HISTORY_BACKFILL
         alert = decode_alert(payload)
         assert alert == BackfillAlert(
-            schema_version=1,
+            schema_version=ALERT_SCHEMA_VERSION,
             kind=AlertKind.STORE_ERROR,
             contract=ContractKey(contract_key().symbol, contract_key().expiry),
             trade_date="2026-04-20",

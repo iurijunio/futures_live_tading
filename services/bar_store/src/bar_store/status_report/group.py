@@ -97,19 +97,23 @@ def _coverage(
     day: date,
     as_of: datetime,
 ) -> tuple[ContractCoverage, ...]:
-    result: list[ContractCoverage] = []
+    chosen: dict[str, tuple[ContractContext, int]] = {}
     for item in contexts:
         contract = item.contract
         key = (contract.symbol, contract.expiry, day)
-        result.append(
-            ContractCoverage(
-                symbol=contract.symbol,
-                expiry=contract.expiry,
-                bar_count=data.counts.get(key, 0),
-                missing=_reported_ranges(item, day, day_facts.facts(data, item, day), as_of),
-            )
+        count = data.counts.get(key, 0)
+        current = chosen.get(contract.symbol)
+        if current is None or count > current[1]:
+            chosen[contract.symbol] = (item, count)
+    return tuple(
+        ContractCoverage(
+            symbol=symbol,
+            expiry=item.contract.expiry,
+            bar_count=count,
+            missing=_reported_ranges(item, day, day_facts.facts(data, item, day), as_of),
         )
-    return tuple(result)
+        for symbol, (item, count) in chosen.items()
+    )
 
 
 def _reported_ranges(
@@ -118,6 +122,13 @@ def _reported_ranges(
     facts: DayFacts,
     as_of: datetime,
 ) -> tuple[MinuteRange, ...]:
+    if (
+        not facts.coverage.complete
+        or not facts.coverage.connected
+        or not facts.coverage.ranges
+        or facts.irregular_reason is not None
+    ):
+        return ()
     classified = minute_status_ranges(
         MinuteStatusInput(
             contract=ctx.contract,
