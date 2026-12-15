@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from contracts.alerts import AlertKind
 from contracts.bar_store import (
@@ -38,17 +38,6 @@ from history_backfill.fetch import DayFetcher, FetchResult
 from history_backfill.holes import HoleTracker
 from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError, holds_bars
 from history_backfill.windows import ContractWindow
-
-# Days the daily update never retries: not traded, not closed yet, or without a calendar that can settle.
-NOT_SETTLABLE_STATUSES = frozenset(
-    {
-        DayStatus.CLOSED,
-        DayStatus.EXPIRED,
-        DayStatus.IN_PROGRESS,
-        DayStatus.UNKNOWN_CALENDAR,
-        DayStatus.UNVERIFIED_CALENDAR,
-    }
-)
 
 CALLER = "history_backfill"
 CONNECTION = "provider"
@@ -326,25 +315,6 @@ class DayBackfill:
         if info.reason is not None:
             log_event("day_skipped", contract=_fields(context.key), trade_date=day_str, reason=info.reason)
         return DayResult(item.trade_date, empty=_answered_empty(info.filtered))
-
-    async def pending_before(self, contract: Contract, day: date) -> list[date]:
-        """Closed days before `day` that the store reports as not final, newest first.
-
-        The store only reports days it has touched. The search starts at the last day it reports, so a
-        day that failed and was written as not final comes back here; a day never touched is not
-        guessed at. No look-back length is assumed.
-        """
-        key = ContractKey(contract.symbol, contract.expiry)
-        last = day - timedelta(days=1)
-        report = await self.store.status(
-            StatusReport(SCHEMA_VERSION, key, self.store_first_day(contract), last.isoformat(), self.clock())
-        )
-        pending = [
-            date.fromisoformat(item.trade_date)
-            for item in report.days
-            if not item.final and item.status not in NOT_SETTLABLE_STATUSES
-        ]
-        return sorted(pending, reverse=True)
 
     def store_first_day(self, contract: Contract) -> str:
         """The earliest day the store can hold for the contract: the day it was first listed.

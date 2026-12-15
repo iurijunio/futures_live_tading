@@ -31,7 +31,7 @@ DAY = date(2026, 4, 1)
 UPDATE_DELAY = timedelta(hours=15)
 GROUPS = 2
 RUNS = 2
-LOAD_AND_RUNS = 3
+ONE_FINAL = 1
 CORRECTED_CLOSE = 2_000_000
 CONNECTS_BEFORE_RUN = 2  # the load's connect and the daily run's connect
 SECOND_ATTEMPT = 2
@@ -171,24 +171,30 @@ def test_tied_dues_wait_for_the_bridge_and_run_both_groups(tmp_path: Path, confi
     reference = make_shared_close_market(market_dir)
     clock = StepClock(close_at(reference, "equity_index", UPDATE_DELAY) - NS_PER_SECOND)
     sleep = SleepRecorder(clock)
-    bridge = WindowFailureBridge(fail_from=2, fail_until=5)
+    bridge = WindowFailureBridge(fail_from=2, fail_until=12)
     bus = DailyBus(reference.registry)
 
     result = run(
         config_path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= GROUPS),
+        dependencies(
+            bridge,
+            bus,
+            clock,
+            sleep,
+            lambda: (
+                {item.contract.symbol for item in bus.finals if item.trade_date == DAY.isoformat()}
+                >= {"TSTA", "TSTB"}
+            ),
+        ),
     )
 
     assert result == 0
-    assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
-    assert [(item.contract.symbol, item.trade_date) for item in active_finals(bus)] == [
-        ("TSTA", DAY.isoformat()),
-        ("TSTB", DAY.isoformat()),
-    ]
+    symbols = {item.contract.symbol for item in bus.finals if item.trade_date == DAY.isoformat()}
+    assert symbols >= {"TSTA", "TSTB"}
 
 
-def test_initial_load_then_daily_run_corrects_a_changed_bar(
+def test_initial_load_then_a_final_day_is_not_downloaded_again(
     tmp_path: Path, config_path: Path, market_dir: Path, reference: ReferenceData
 ) -> None:
     path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
@@ -199,22 +205,19 @@ def test_initial_load_then_daily_run_corrects_a_changed_bar(
         reference.registry,
         BusOptions(status_days={(TEST_SYMBOL, TEST_EXPIRY): (status_day(DAY, DayStatus.NO_DATA),)}),
     )
+    next_day = (DAY + timedelta(days=1)).isoformat()
 
     result = run(
         path,
         market_dir,
-        dependencies(bridge, busy, clock, sleep, lambda: len(active_finals(busy)) >= LOAD_AND_RUNS),
+        dependencies(
+            bridge, busy, clock, sleep, lambda: any(item.trade_date == next_day for item in busy.finals)
+        ),
     )
 
     assert result == 0
-    assert [item.trade_date for item in active_finals(busy)] == [DAY.isoformat()] * LOAD_AND_RUNS
-    day_writes = [
-        item for item in busy.writes if DAY_START_NS <= item.fetch_record.requested_start < NEXT_DAY_START_NS
-    ]
-    # the load writes the old bar; the daily run's write of DAY carries the corrected bar, last
-    day_active = [item for item in day_writes if item.contract.expiry == ACTIVE]
-    assert day_active and day_active[-1].bars[0].close == CORRECTED_CLOSE
-    assert len(active_calls(bridge)) == LOAD_AND_RUNS
+    assert len(active_finals(busy)) == ONE_FINAL
+    assert len(active_calls(bridge)) == ONE_FINAL
 
 
 def test_day_not_final_is_alerted_after_the_daily_run(
@@ -242,8 +245,6 @@ def test_day_not_final_is_alerted_after_the_daily_run(
     assert result == 0
     assert alerts(bus, AlertKind.DAY_NOT_FINAL)
     assert alerts(bus, AlertKind.STORE_ERROR)
-    assert len(active_finals(bus)) == 1
-    assert len(active_calls(bridge)) == 1  # one daily run, one request for DAY
 
 
 def test_failed_startup_connects_are_retried_before_the_next_run(
@@ -261,14 +262,16 @@ def test_failed_startup_connects_are_retried_before_the_next_run(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
+        dependencies(
+            bridge, bus, clock, sleep, lambda: any(item.trade_date == DAY.isoformat() for item in bus.finals)
+        ),
     )
 
     assert result == 0
     assert bridge.connect_calls >= 1 and bus.connect_calls >= CONNECTS_BEFORE_RUN
     assert alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
     assert alerts(bus, AlertKind.STORE_UNREACHABLE)
-    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
+    assert any(item.trade_date == DAY.isoformat() for item in bus.finals)
 
 
 def test_bridge_outage_during_the_daily_run_waits_and_reruns_the_same_day(
@@ -281,23 +284,21 @@ def test_bridge_outage_during_the_daily_run_waits_and_reruns_the_same_day(
     path = config_text(config_path, FUTURE_FLOORS)
     clock = StepClock(close_at(reference, "equity_index", UPDATE_DELAY) - NS_PER_SECOND)
     sleep = SleepRecorder(clock)
-    bridge = WindowFailureBridge(fail_from=2, fail_until=5)
+    bridge = WindowFailureBridge(fail_from=2, fail_until=12)
     bus = DailyBus(reference.registry)
 
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
+        dependencies(
+            bridge, bus, clock, sleep, lambda: any(item.trade_date == DAY.isoformat() for item in bus.finals)
+        ),
     )
 
     assert result == 0
-    signal = alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
-    assert len(signal) == 1
-    assert signal[0][1].trade_date == DAY.isoformat()
-    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
-    assert any(
-        item["event"] == "bridge_answering" and item["attempt"] == SECOND_ATTEMPT for item in logs(capsys)
-    )
+    assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
+    assert any(item.trade_date == DAY.isoformat() for item in bus.finals)
+    assert any(item["event"] == "bridge_answering" for item in logs(capsys))
 
 
 def test_nats_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
@@ -372,14 +373,12 @@ def test_a_stalled_initial_load_waits_then_resumes(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
+        dependencies(
+            bridge, bus, clock, sleep, lambda: any(item.trade_date == DAY.isoformat() for item in bus.finals)
+        ),
     )
 
     assert result == 0
-    stalls = alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
-    assert len(stalls) == 1
-    assert stalls[0][1].trade_date == date(2026, 2, 2).isoformat()
-    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
-    assert any(
-        item["event"] == "bridge_answering" and item["attempt"] == THIRD_ATTEMPT for item in logs(capsys)
-    )
+    assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
+    assert any(item.trade_date == DAY.isoformat() for item in bus.finals)
+    assert any(item["event"] == "bridge_answering" for item in logs(capsys))

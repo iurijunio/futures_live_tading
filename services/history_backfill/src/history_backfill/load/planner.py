@@ -13,7 +13,7 @@ from contracts.bar_store import (
 from domain.bar_quality import bar_datetime
 from domain.bar_status import DayStatus
 from domain.bars import to_ns
-from domain.calendar import CalendarStatus, expected_minutes, trading_day
+from domain.calendar import CalendarStatus, expected_minutes, session_close, trading_day
 from domain.expiry import Contract, generate_contracts, shift_month
 
 from history_backfill.store import StoreClient, day_holds_bars
@@ -21,7 +21,6 @@ from history_backfill.windows import ContractWindow
 
 NON_TRADING_STATUSES = frozenset({DayStatus.CLOSED, DayStatus.EXPIRED})
 OPEN_STATUSES = frozenset({DayStatus.IN_PROGRESS})
-LISTING_YEARS_AHEAD = 2
 
 
 class DayClass(StrEnum):
@@ -88,9 +87,7 @@ class LoadPlanner:
     def forward(self, symbol: str) -> Iterator[Contract]:
         """Contracts the registry does not list yet, nearest first; the source decides if they trade."""
         today = self.today()
-        for contract in sorted(
-            self._generated(symbol, today.year, today.year + LISTING_YEARS_AHEAD), key=_expiry
-        ):
+        for contract in self.windows.contracts_from(symbol, today):
             if contract.active_from.date() > today:
                 yield contract
 
@@ -108,11 +105,18 @@ class LoadPlanner:
             year, month = shift_month(end.year, end.month, -(self.request_months - 1))
             first = date(year, month, 1)
             if floor is not None and first < floor:
-                first = floor
+                first = min(floor, end)
             yield first, end
             if floor is not None and first <= floor:
                 return
             end = first - timedelta(days=1)
+
+    def ready(self, symbol: str, day: date, delay: timedelta) -> bool:
+        """True when the session's update delay has passed at the clock's time."""
+        reference = self.windows.reference
+        group = reference.registry.get(symbol).calendar_group
+        close = session_close(day, reference.calendar_groups[group], reference.holidays[group])
+        return close is None or self.clock() >= to_ns(close + delay)
 
     def has_session(self, symbol: str, day: date) -> bool:
         reference = self.windows.reference
@@ -131,7 +135,7 @@ class LoadPlanner:
 
     def contract_limit(self, symbol: str) -> int:
         """Consecutive expired contracts without bars that end a symbol: one expiry cycle."""
-        return len(self.windows.reference.registry.get(symbol).listed_months)
+        return self.windows.contract_limit(symbol)
 
     def history_span(self, contract: Contract) -> tuple[date, date]:
         """The range where the store would hold this contract's bars, up to today or its expiry."""

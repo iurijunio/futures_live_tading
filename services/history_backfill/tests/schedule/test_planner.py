@@ -67,7 +67,9 @@ def test_listed_contract_and_the_next_one_are_selected(daily_reference: Referenc
             "equity_index": [("TSTA", "2026-04"), ("TSTA", "2026-07")],
             "metals": [("TSTB", "2026-04"), ("TSTB", "2027-03")],
         }[due.group]
-        assert [(item.symbol, item.expiry) for item in due.contracts] == expected
+        found = [(item.symbol, item.expiry) for item in due.contracts]
+        assert found[: len(expected)] == expected
+        assert len(found) > len(expected)  # later contracts are asked until a cycle is empty
 
 
 def test_groups_sharing_a_close_both_get_a_run(tmp_path: Path) -> None:

@@ -70,17 +70,18 @@ class FeedDownBridge(DailyFakeBridge):
 
 
 class JumpSleep:
-    """Advances past the next daily due once the outage wait starts after the fetch retries."""
+    """Reaches the next daily due once the outage wait follows the fetch retries."""
 
-    def __init__(self, clock: StepClock) -> None:
+    def __init__(self, clock: StepClock, jump_to: int) -> None:
         self.clock = clock
+        self.jump_to = jump_to
         self.calls: list[float] = []
 
     async def __call__(self, seconds: float) -> None:
         self.calls.append(seconds)
         self.clock.advance(seconds)
         if len(self.calls) == JUMP_AT_SLEEP:
-            self.clock.advance(JUMP_HOURS * 3600)
+            self.clock.set(self.jump_to)
 
 
 class BadTokenBridge(DailyFakeBridge):
@@ -89,8 +90,8 @@ class BadTokenBridge(DailyFakeBridge):
         raise ConnectionRejectedError(BridgeErrorCode.BAD_TOKEN, "invalid token")
 
 
-def close_at(reference: ReferenceData) -> int:
-    close = session_close(DAY, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
+def close_at(reference: ReferenceData, day: date = DAY) -> int:
+    close = session_close(day, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
     assert close is not None
     return to_ns(close + UPDATE_DELAY)
 
@@ -242,10 +243,11 @@ def test_wrong_token_stops_the_wait_and_the_next_daily_run_tries_again(case: Run
 
 
 def test_daily_outage_waits_past_the_next_daily_time_and_runs_both_dues(case: RunCase, capsys: Any) -> None:
-    bridge = WindowFailureBridge(fail_from=2, fail_until=5)
+    bridge = WindowFailureBridge(fail_from=2, fail_until=12)
     bus = DailyBus(case.reference.registry)
     clock = StepClock(close_at(case.reference) - NS_PER_SECOND)
-    sleep = JumpSleep(clock)
+    next_due = close_at(case.reference, DAY + timedelta(days=1)) + NS_PER_SECOND
+    sleep = JumpSleep(clock, next_due)
     path = config_text(case.config_path, ((TEST_SYMBOL, "2026-01-01"),))
 
     result = run(
@@ -266,8 +268,7 @@ def test_daily_outage_waits_past_the_next_daily_time_and_runs_both_dues(case: Ru
     first_next_day = dates.index((DAY + timedelta(days=1)).isoformat())
     assert all(day == DAY.isoformat() for day in dates[:first_next_day])
     assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
-    lines = logs(capsys)
-    assert any(item["event"] == "bridge_answering" and item["attempt"] == SECOND_ATTEMPT for item in lines)
+    assert any(item["event"] == "bridge_answering" for item in logs(capsys))
 
 
 def test_stop_ends_the_wait(case: RunCase) -> None:

@@ -13,7 +13,6 @@ from backfill_support import TEST_SYMBOL, windows_for
 from contracts.alerts import AlertKind, BackfillAlert, decode_alert
 from contracts.bar_store import StoreErrorCode
 from contracts.reference import ReferenceData
-from daily_support import StepClock
 from domain.bars import to_ns
 from domain.expiry import Contract, generate_contracts
 from history_backfill.config import RetryConfig
@@ -22,7 +21,7 @@ from history_backfill.dependency_gate import Dependencies, GateAlerts, wait_for_
 from history_backfill.fetch import FetchOutcome, FetchResult
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
 from history_backfill.main import Runtime, Service, close_dependencies
-from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue
+from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreReplyError, StoreUnreachableError
 from history_backfill.store.readiness import WaitResult
 from nats.errors import NoRespondersError
@@ -250,37 +249,6 @@ class EmptyFetcher:
         return await self.fetch(symbol, expiry, start, end)
 
 
-class FailingBackfill:
-    def __init__(self, error: BaseException) -> None:
-        self.error = error
-
-    async def run(self, contract: Contract, trade_date: date) -> None:
-        raise self.error
-
-
-def test_daily_run_store_failure_alerts_once_and_returns_false(
-    reference: ReferenceData,
-) -> None:
-    error = StoreReplyError(StoreErrorCode.STORAGE_FAILURE, "disk full")
-    bus = ErrorBus(error)
-    clock = StepClock(CLOCK_NS)
-    observer = FetchObserver(cast(Any, EmptyFetcher()), RETRY.tries)
-    reporter = AlertReporter(AlertPublisher(bus), clock)
-    contract = _contract(reference)
-    group = reference.registry.get(TEST_SYMBOL).calendar_group
-    due = RunDue(CLOCK_NS, DAY, group, (contract,))
-
-    backfill = cast(DayBackfill, FailingBackfill(error))
-    runs = DailyRuns(backfill, reporter, observer)
-    result = asyncio.run(runs.execute(due))
-
-    assert result is False
-    assert runs.outage is None  # a typed reply is not an outage to wait and retry in place
-    found = bus.alerts()
-    assert [alert.kind for alert in found] == [AlertKind.STORE_ERROR]
-    assert str(error) in found[0].detail
-
-
 def test_wait_for_store_accepts_a_typed_store_error_reply(reference: ReferenceData) -> None:
     error = StoreReplyError(StoreErrorCode.STORAGE_FAILURE, "disk full")
     bus = ErrorBus(error)
@@ -302,14 +270,10 @@ def test_wait_for_store_accepts_a_typed_store_error_reply(reference: ReferenceDa
 class FailingLoad:
     def __init__(self, error: BaseException) -> None:
         self.error = error
-
-    async def run(self) -> bool:
-        raise self.error
-
-
-class RecordingRuns:
-    def __init__(self) -> None:
         self.details: list[str] = []
+
+    async def run(self, scope: Any = None) -> bool:
+        raise self.error
 
     async def report_store(self, detail: str) -> None:
         self.details.append(detail)
@@ -323,36 +287,25 @@ async def _ready() -> bool:
 
 
 def test_initial_service_step_handles_a_store_dependency_failure() -> None:
-    runs = RecordingRuns()
+    load = FailingLoad(StoreUnreachableError("nats request timed out"))
     runtime = Runtime(_clock, cast(Any, None), _ready, lambda: None, _ready)
-    error = StoreUnreachableError("nats request timed out")
-    service = Service(
-        cast(InitialLoad, FailingLoad(error)),
-        cast(Any, None),
-        cast(DailyRuns, runs),
-        runtime,
-    )
+    service = Service(cast(InitialLoad, load), cast(Any, None), runtime)
 
     asyncio.run(service._initial())
 
-    assert runs.details == ["nats request timed out"]
+    assert load.details == ["nats request timed out"]
 
 
 def test_initial_service_step_logs_unexpected_error_without_a_store_alert(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    runs = RecordingRuns()
+    load = FailingLoad(ValueError("bug in load"))
     runtime = Runtime(_clock, cast(Any, None), _ready, lambda: None, _ready)
-    service = Service(
-        cast(InitialLoad, FailingLoad(ValueError("bug in load"))),
-        cast(Any, None),
-        cast(DailyRuns, runs),
-        runtime,
-    )
+    service = Service(cast(InitialLoad, load), cast(Any, None), runtime)
 
     asyncio.run(service._initial())
 
-    assert runs.details == []
+    assert load.details == []
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     unexpected = [line for line in lines if line["event"] == "unexpected_error"]
     assert len(unexpected) == 1

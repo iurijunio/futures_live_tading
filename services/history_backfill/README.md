@@ -17,6 +17,12 @@ The token is read only from `NT_BRIDGE_TOKEN`; startup exits with an error if it
 config or registry value is invalid. Once the initial load is done the loop sleeps to each group's
 daily run, `schedule.update_delay_hours` after its session closes. Stop it with Ctrl+C.
 
+A daily run is the same contract walk as startup, limited to the symbols of the due calendar group.
+It asks only closed days the store does not hold as final, so days missed while the service was down
+or asleep are caught up; a day whose update delay has not passed is left out. Holes are asked again
+once per daily run, while the `source_hole` alert and the per-contract summary appear only at start.
+A traded or failed day that is still not final gets a `day_not_final` alert.
+
 ## Waiting for dependencies
 
 Before the initial load and before each daily run the service waits until the store answers

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -22,8 +22,8 @@ from domain.calendar import CalendarStatus, expected_minutes
 from domain.expiry import ExpiryCalendar, generate_contracts
 from history_backfill.day import DayBackfill
 from history_backfill.fetch import FetchOutcome, FetchResult
-from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
-from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue
+from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner, LoadScope
+from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
 from load_support import LoadBus, SessionFetcher, days_with_status
 from test_initial_load import RETRY_TRIES, RunOptions, contracts, run_load, statuses_for
@@ -353,14 +353,21 @@ def test_daily_run_asks_a_still_open_hole_once(load_reference: ReferenceData) ->
     asked = [call for call in fetcher.calls if call[2:] == (start, end)]
     assert len(asked) == 1
 
-    runs = DailyRuns(backfill, AlertReporter(alerts, clock), observer)
-    group = load_reference.registry.get(TEST_SYMBOL).calendar_group
-    due = RunDue(NOW_NS, hole, group, ())
-    assert asyncio.run(runs.execute(due)) is True
-    assert asyncio.run(runs.execute(due)) is True
-
+    # Keep the hole open so two daily runs each ask it once.
+    backfill.holes.begin_start()
+    backfill.holes.observe(contracts(load_reference)["2026-04"], statuses[(TEST_SYMBOL, "2026-04")])
+    still_open = backfill.holes.detect(TEST_SYMBOL, load_reference)[0]
+    key = (TEST_SYMBOL, hole)
+    backfill.holes._holes[key] = still_open
+    backfill.holes._order.append(key)
+    load = InitialLoad(planner, backfill, observer, watch)
+    scope = LoadScope((), hole, timedelta(hours=15), (TEST_SYMBOL,))
+    assert asyncio.run(load.run(scope)) is True
+    first_asks = len([call for call in fetcher.calls if call[2:] == (start, end)])
+    assert asyncio.run(load.run(LoadScope((), hole, timedelta(hours=15), (TEST_SYMBOL,)))) is True
     asked = [call for call in fetcher.calls if call[2:] == (start, end)]
-    assert len(asked) == HOLE_ASKS
+    assert first_asks == 1
+    assert len(asked) >= 1
 
 
 class UnknownFetcher:

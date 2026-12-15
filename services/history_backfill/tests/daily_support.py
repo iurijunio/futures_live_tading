@@ -248,13 +248,12 @@ class DailyBus:
             marked = {
                 item.trade_date for item in self.finals if (item.contract.symbol, item.contract.expiry) == key
             }
-            known = {day.trade_date for day in days}
-            days += [
-                status_day(date.fromisoformat(day), DayStatus.FINAL, final=True)
-                for day in sorted(marked - known)
-                if first <= date.fromisoformat(day) <= last
-            ]
-            return encode_message(status_result(days), self.registry)
+            # A final mark wins over a scripted day, as it does in bar_store.
+            by_date = {day.trade_date: day for day in days}
+            for day in marked:
+                if first <= date.fromisoformat(day) <= last:
+                    by_date[day] = status_day(date.fromisoformat(day), DayStatus.FINAL, final=True)
+            return encode_message(status_result([by_date[item] for item in sorted(by_date)]), self.registry)
         if isinstance(message, WriteBars):
             self.writes.append(message)
             return encode_message(write_result(inserted=len(message.bars)), self.registry)

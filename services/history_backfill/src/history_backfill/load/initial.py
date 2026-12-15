@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, timedelta
 
 from bridge_client import BridgeClientError
 from contracts.alerts import AlertKind
-from contracts.bar_store import StatusDay
+from contracts.bar_store import ContractKey, StatusDay
+from domain.bar_status import DayKind, DayStatus
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
@@ -18,9 +20,24 @@ from history_backfill.load.planner import DayClass, LoadPlanner, classify, holds
 from history_backfill.load.summary import summarize
 from history_backfill.schedule import FetchObserver
 from history_backfill.store import StoreReplyError, StoreUnreachableError
+from history_backfill.windows import ForwardWalk
 
 WALK_DONE = "done"
 PENDING_UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class LoadScope:
+    """One due run: the same walk, limited to its contracts and closed, delayed sessions."""
+
+    contracts: tuple[Contract, ...]
+    trade_date: date
+    delay: timedelta
+    symbols: tuple[str, ...] = ()
+
+    @property
+    def walk_symbols(self) -> tuple[str, ...]:
+        return self.symbols or tuple(dict.fromkeys(item.symbol for item in self.contracts))
 
 
 class InitialLoad:
@@ -37,6 +54,7 @@ class InitialLoad:
         self.backfill = backfill
         self.observer = observer
         self.watch = watch
+        self.scope: LoadScope | None = None
         self.fault = False  # stored bars contradict unknown while it trades: a setup fault
         self.outage: str | None = None  # why the load stopped: "bridge", "store", or "unexpected"
         self.stall: tuple[str, str] | None = None  # contract and day where the last outage stopped it
@@ -45,35 +63,52 @@ class InitialLoad:
         self.store_reported = False
         self.holes_started = False
         self.holes_asked: set[tuple[str, date]] = set()
+        self.failed_days: set[tuple[str, str, str]] = set()
+        self._keep_state = False
 
-    async def run(self) -> bool:
-        """False when a dependency stopped the whole load; the next start resumes it.
+    def resume(self) -> None:
+        """Keep what this walk already settled when it runs again after an outage wait."""
+        self._keep_state = True
 
-        A setup fault stops only the symbol it happened on: the bridge is shared, the setup is not.
-        The summary is logged however the load ends.
+    async def run(self, scope: LoadScope | None = None) -> bool:
+        """False when a dependency stopped the walk; the next run resumes it.
+
+        With a scope this is one daily run: only its contracts and closed, delayed days. Without one
+        it is the start: all symbols, with the summary and the source-hole alert.
         """
+        self.scope = scope
         self.store_reported = False
         self.outage = None
         self.fault = False
+        self.failed_days.clear()
+        if not self._keep_state:
+            self.holes_asked.clear()
+        self._keep_state = False
         self.watch.reset()
         if self.backfill is not None and not self.holes_started:
             self.backfill.holes.begin_start()
             self.holes_started = True
         try:
-            symbols = self.planner.symbols()
+            symbols = scope.walk_symbols if scope is not None else self.planner.symbols()
             for symbol in symbols:
                 if not await self._load_symbol(symbol):
                     return False
-            for symbol in symbols:
-                await self._retry_holes(symbol)
-                if self._stopped():
-                    return await self._stop(symbol)
-            return True
+            return await self._finish(symbols, scope)
         except Exception as exc:  # noqa: BLE001 - logged with traceback, never labelled as an outage
             await self._failed(exc)
             return False
         finally:
-            await self._summarize()
+            if scope is None:
+                await self._summarize()
+
+    async def _finish(self, symbols: tuple[str, ...], scope: LoadScope | None) -> bool:
+        for symbol in symbols:
+            await self._retry_holes(symbol)
+            if self._stopped():
+                return await self._stop(symbol)
+        if scope is not None:
+            await self._check_final(scope)
+        return True
 
     async def _failed(self, exc: Exception) -> None:
         """Only an unreachable dependency is an outage worth waiting and resuming for."""
@@ -91,6 +126,12 @@ class InitialLoad:
         else:
             self.outage = "unexpected"
             log_unexpected_error("initial_load", exc)
+
+    async def report_store(self, detail: str) -> None:
+        await self._report_store(detail)
+
+    async def report_store_error(self, detail: str) -> None:
+        await self.watch.reporter.send(AlertKind.STORE_ERROR, None, None, detail)
 
     async def _report_store(self, detail: str) -> None:
         """Sends one store_unreachable alert per load, however many store calls fail."""
@@ -138,15 +179,27 @@ class InitialLoad:
 
     async def _load_symbol(self, symbol: str) -> bool:
         self.fault = False
+        if self.scope is not None:
+            return await self._load_due_symbol(symbol)
+        return await self._load_start_symbol(symbol)
+
+    async def _load_due_symbol(self, symbol: str) -> bool:
+        for contract in (item for item in self.scope.contracts if item.symbol == symbol):
+            self._visit(contract)
+            await self._walk(contract)
+            if self._stopped():
+                return await self._stop(symbol)
+        return True
+
+    async def _load_start_symbol(self, symbol: str) -> bool:
         limit = self.planner.contract_limit(symbol)
-        misses = 0
+        walk = ForwardWalk(limit)
         for contract in self.planner.forward(symbol):
             self._visit(contract)
             found = await self._walk(contract)
             if self._stopped():
                 return await self._stop(symbol)
-            misses = 0 if found else misses + 1
-            if misses >= limit:
+            if not walk.add(found):
                 break
         misses = 0
         today = self.planner.today()
@@ -169,18 +222,43 @@ class InitialLoad:
         holes = self.backfill.holes.detect(symbol, self.planner.windows.reference)
         if not holes:
             return
-        dates = ranges_text([hole.trade_date for hole in holes])
-        await self.watch.reporter.send(
-            AlertKind.SOURCE_HOLE, None, None, f"source holes for {symbol}: {dates}"
-        )
+        if self.scope is None:
+            dates = ranges_text([hole.trade_date for hole in holes])
+            await self.watch.reporter.send(
+                AlertKind.SOURCE_HOLE, None, None, f"source holes for {symbol}: {dates}"
+            )
         for hole in holes:
             key = (hole.symbol, hole.trade_date)
             if key in self.holes_asked:
+                continue
+            if self.scope is not None and not self.planner.ready(
+                hole.symbol, hole.trade_date, self.scope.delay
+            ):
                 continue
             self.holes_asked.add(key)
             await ask_hole(hole, self.backfill)
             if self._stopped():
                 return
+
+    async def _check_final(self, scope: LoadScope) -> None:
+        """A traded or failed due day that is still not final is alerted once."""
+        day = scope.trade_date.isoformat()
+        for contract in scope.contracts:
+            key = (contract.symbol, contract.expiry, day)
+            days = await self.planner.status(contract, scope.trade_date, scope.trade_date)
+            entry = next((item for item in days if item.trade_date == day), None)
+            if entry is not None and entry.final:
+                continue
+            if entry is None and key not in self.failed_days:
+                continue
+            if entry is not None and not holds_data(entry) and key not in self.failed_days:
+                continue
+            await self.watch.reporter.send(
+                AlertKind.DAY_NOT_FINAL,
+                ContractKey(contract.symbol, contract.expiry),
+                day,
+                "day is not final after the daily run",
+            )
 
     def _stopped(self) -> bool:
         return self.fault or self.watch.stalled
@@ -210,6 +288,25 @@ class InitialLoad:
         if contract not in self.visited:
             self.visited.append(contract)
 
+    async def _status(self, contract: Contract, first: date, last: date) -> list[StatusDay]:
+        due = self.scope.trade_date if self.scope is not None else None
+        if due is not None and due <= last:
+            first = min(first, due)
+        days = await self.planner.status(contract, first, last)
+        if self.scope is not None:
+            if (
+                due <= last
+                and not any(item.trade_date == due.isoformat() for item in days)
+                and self.planner.has_session(contract.symbol, due)
+            ):
+                days.append(StatusDay(due.isoformat(), DayStatus.NO_DATA, DayKind.NORMAL, None, None, []))
+            days = [
+                item
+                for item in days
+                if self.planner.ready(contract.symbol, date.fromisoformat(item.trade_date), self.scope.delay)
+            ]
+        return days
+
     async def _walk(self, contract: Contract) -> bool:
         """True when the contract has bars somewhere in its history the walk reached."""
         limit = self.planner.empty_limit(contract.symbol)
@@ -221,7 +318,7 @@ class InitialLoad:
             if self._stopped():
                 return found
             self.reach[key] = min(first, self.reach.get(key, first))
-            days = await self.planner.status(contract, first, last)
+            days = await self._status(contract, first, last)
             self.backfill.holes.observe(contract, days)
             if stop_after_unknown:
                 await self._mark_unknown_days(contract, days)
@@ -322,8 +419,10 @@ class InitialLoad:
                 chosen_span = (start, end)
             inputs.append(DayInput(day, answer, chosen_span))
         results = await self.backfill.settle_many(contract, inputs)
-        for outcome in results:
+        for day, outcome in zip(pending, results, strict=True):
             self.fault = self.fault or outcome.fault
+            if _result_pending(outcome):
+                self.failed_days.add((contract.symbol, contract.expiry, day.isoformat()))
             if self._stopped():
                 return results
         return results

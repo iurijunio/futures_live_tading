@@ -14,8 +14,8 @@ from history_backfill.day import DayBackfill
 from history_backfill.dependencies import log_unexpected_error
 from history_backfill.dependency_gate import BridgeLike, BusLike, Dependencies, DependencyGate
 from history_backfill.fetch import DayFetcher
-from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
-from history_backfill.schedule import DailyPlanner, DailyRuns, FetchObserver, RunDue
+from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner, LoadScope
+from history_backfill.schedule import DailyPlanner, FetchObserver, RunDue
 from history_backfill.store import (
     STORE_TRANSPORT_ERRORS,
     StoreClient,
@@ -87,9 +87,8 @@ async def _serve(
         watch = BridgeWatch(observer, reporter, config.load.max_bridge_failures)
         planner = LoadPlanner(store, windows, config.load.earliest, deps.clock, config.load.request_months)
         load = InitialLoad(planner, backfill, observer, watch)
-        runs = DailyRuns(backfill, reporter, observer)
         runtime = Runtime(deps.clock, deps.sleep, gate.prepare, gate.reset, gate.recover, deps.stop)
-        await Service(load, DailyPlanner(windows, config.schedule), runs, runtime).run()
+        await Service(load, DailyPlanner(windows, config.schedule), runtime).run()
     finally:
         await close_dependencies(client, bus)
 
@@ -119,16 +118,9 @@ def client_config(config: BackfillConfig, market_dir: Path, clock: Callable[[], 
 class Service:
     """Runs the initial load, then sleeps to each group's daily run."""
 
-    def __init__(
-        self,
-        load: InitialLoad,
-        planner: DailyPlanner,
-        runs: DailyRuns,
-        runtime: Runtime,
-    ) -> None:
+    def __init__(self, load: InitialLoad, planner: DailyPlanner, runtime: Runtime) -> None:
         self.load = load
         self.planner = planner
-        self.runs = runs
         self.runtime = runtime
 
     async def run(self) -> None:
@@ -144,59 +136,47 @@ class Service:
             await self._run_due_group(dues)
 
     async def _initial(self) -> None:
-        try:
-            await self._initial_until_done()
-        except StoreUnreachableError as exc:
-            await self.runs.report_store(str(exc))
-        except StoreReplyError as exc:
-            await self.runs.report_store_error(str(exc))
-        except Exception as exc:  # noqa: BLE001 - logged with traceback; daily updates still go on
-            log_unexpected_error("initial_load", exc)
+        await self._walk_until_done(None)
 
-    async def _initial_until_done(self) -> None:
-        resume = ResumeState()
-        while True:
-            if not await self.runtime.prepare():
-                return  # a setup fault stops this work, not the service
-            if await self.load.run():
-                return
-            if self.load.outage not in DEPENDENCY_OUTAGES:
-                return  # a typed store error or a bug is not an outage to wait for
-            progress = self.load.observer.progress
-            if resume.repeated(self.load.stall, progress):
-                return  # the same place failed again: the next daily run retries that day
-            if not await self.runtime.recover(self.load.outage):
-                return  # a setup fault found while recovering keeps the service alive
-
-    async def _run_due_group(self, dues: Sequence[RunDue]) -> None:
-        for due in dues:
-            if not await self._run_due(due):
-                return
-
-    async def _run_due(self, due: RunDue) -> bool:
+    async def _walk_until_done(self, scope: LoadScope | None) -> bool:
+        """One shared run/resume loop for the start and for each daily due."""
         resume = ResumeState()
         while True:
             try:
                 if not await self.runtime.prepare():
                     self.runtime.reset()
-                    return False
-                completed = await self.runs.execute(due)
+                    return False  # a setup fault stops this work, not the service
+                if await self.load.run(scope):
+                    return True
             except Exception as exc:  # noqa: BLE001 - logged with traceback; the next due still runs
-                log_unexpected_error("daily_run", exc)
+                return await self._walk_failed(exc, scope)
+            if self.load.outage not in DEPENDENCY_OUTAGES:
                 self.runtime.reset()
-                return False
-            if completed:
-                return True
-            if self.runs.outage not in DEPENDENCY_OUTAGES:
+                return False  # a typed store error or a bug is not an outage to wait for
+            progress = self.load.observer.progress
+            if resume.repeated(self.load.stall, progress):
                 self.runtime.reset()
-                return False
-            progress = self.runs.observer.progress
-            if resume.repeated(self.runs.stall, progress):
-                return False  # one failed day is enough; the next daily run retries it
-            if not await self.runtime.recover(self.runs.outage):
+                return False  # the same place failed again: the next daily run retries that day
+            if not await self.runtime.recover(self.load.outage):
                 self.runtime.reset()
-                return False
-            self.runs.resume()  # the same due, not a new daily run: keep what is already settled
+                return False  # a setup fault found while recovering keeps the service alive
+            self.load.resume()  # keep what this run already settled
+
+    async def _walk_failed(self, exc: Exception, scope: LoadScope | None) -> bool:
+        self.runtime.reset()
+        if isinstance(exc, StoreUnreachableError):
+            await self.load.report_store(str(exc))
+        elif isinstance(exc, StoreReplyError):
+            await self.load.report_store_error(str(exc))
+        else:
+            log_unexpected_error("daily_run" if scope else "initial_load", exc)
+        return False
+
+    async def _run_due_group(self, dues: Sequence[RunDue]) -> None:
+        for due in dues:
+            scope = LoadScope(due.contracts, due.trade_date, self.planner.config.update_delay)
+            if not await self._walk_until_done(scope):
+                return
 
     async def _wait(self, at: int) -> None:
         remaining = (at - self.runtime.clock()) / NS_PER_SECOND

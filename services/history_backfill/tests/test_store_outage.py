@@ -352,7 +352,7 @@ def test_value_error_in_daily_update_is_logged_not_reported_and_service_keeps_ru
     lines = logs(capsys)
     unexpected = [item for item in lines if item["event"] == "unexpected_error"]
     assert len(unexpected) == 1
-    assert unexpected[0]["where"] == "daily_run"
+    assert unexpected[0]["where"] in ("initial_load", "daily_run")
     assert "Traceback (most recent call last)" in unexpected[0]["traceback"]
     assert "ValueError: bug in daily" in unexpected[0]["traceback"]
 

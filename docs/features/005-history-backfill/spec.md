@@ -71,6 +71,13 @@ per contract.
 - **Daily update timing:** one download per closed session, `schedule.update_delay_hours` after the
   close (owner choice: 15 hours, so NinjaTrader's late corrections are included). Timing comes from
   each calendar group's schedule; nothing fixed in code.
+- **Contracts of a daily run:** the same walk the service does at start, limited to the symbols of
+  the due calendar group. It covers every contract that trades the day, asks only closed days the
+  store does not hold as final (including days missed while the service was down or asleep), and goes
+  forward and back over contracts with the same stop rules. A day whose update delay has not passed
+  is left out of a daily run. The walk resumes where it stopped after an outage. Holes are asked again
+  once per daily run; the `source_hole` alert and the per-contract summary are written only at start.
+  A day that traded or failed but is still not final after the run gets a `day_not_final` alert.
 - **Final mark:** a day is marked final only after its session closed, from a complete reply with
   the feed connected before and after. Missing minutes are recorded as gaps, not hidden.
 - **Final-day guard:** if the store refuses a change to a final day (`final_day_guard`), the service
@@ -105,7 +112,8 @@ its holes as date ranges in `detail`.
   A range that keeps failing after the probe answers ends the load or due run with one alert, and
   the next daily run retries the failed day.
 - AC5: After a session closes and the configured delay passes, every contract that traded that day
-  gets it downloaded and marked final; one download per session.
+  gets it downloaded and marked final, including later expiries beyond the next one; one download per
+  session and contract. Closed days missed since the last stored day are caught up in the same run.
 - AC6: A day that failed is fetched again on the next start or daily update.
 - AC7: A changed bar on a final day refused by the store raises a `final_day_guard` alert; the day
   is unchanged.
