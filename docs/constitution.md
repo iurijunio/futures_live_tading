@@ -49,6 +49,17 @@ Rules every agent follows in this project. Short, checkable, no wishes.
 - Every bus message carries `schema_version`; a change to a message bumps it.
 - Each service logs structured lines (JSON) to stdout.
 
+## Resource use
+The platform must be as light as possible. Memory, CPU and time are acceptance criteria, like correct data.
+- A service's memory does not grow with the history stored or with how long it has been running. It
+  holds only what the current work needs and gives it back when that work ends.
+- An idle service uses near zero CPU: it waits for an event or a time, it does not poll in a tight loop.
+- Every spec, plan and task that stores, loads or streams data states how its memory, CPU and time are
+  measured. The report gives the numbers, and before and after when it changes existing code.
+- An automated test covers memory growth wherever a service keeps data between requests.
+- Before a merge, such a feature runs once with the real data volume and its peak memory, memory after
+  the work, CPU and time are recorded with the evidence of the feature.
+
 ## Never
 - Never send an order to an account that is not in the configured allowlist. Real accounts stay out
   of the allowlist until the owner adds them by hand.

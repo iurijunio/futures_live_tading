@@ -32,6 +32,8 @@ Local bus: `nats-server -c infra/nats/nats.conf` (install steps in `infra/nats/R
 
 ## Conventions
 - Everything in the repo is in English. The owner talks in Portuguese.
+- Light by design: memory, CPU and time are acceptance criteria. See "Resource use" in
+  `docs/constitution.md`.
 - Prices are int64 at price x 100; never float. Timestamps are UTC.
 - Orders go only to allowlisted accounts, always through `risk_guard`.
 - Strategies come from the sibling project `dataframe_trading`; only live execution runs here.
