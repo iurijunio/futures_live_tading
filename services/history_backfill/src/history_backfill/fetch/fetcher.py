@@ -22,7 +22,7 @@ def _is_connected(events: Sequence[BridgeEvent]) -> bool:
     )
 
 
-def _log_failure(symbol: str, expiry: str, attempt: int, error: BridgeClientError) -> bool:
+def _log_failure(symbol: str, expiry: str, attempt: int, error: Exception) -> bool:
     log_event("history_failed", symbol=symbol, expiry=expiry, attempt=attempt, error=str(error))
     return False  # a failed request means the connection cannot be counted as healthy
 
@@ -101,6 +101,8 @@ class DayFetcher:
             else:
                 connected_before = _log_failure(symbol, expiry, attempt, exc)
         except BridgeClientError as exc:
+            connected_before = _log_failure(symbol, expiry, attempt, exc)
+        except OSError as exc:
             connected_before = _log_failure(symbol, expiry, attempt, exc)
         connected_after = _is_connected(self._drain_events()) and complete
         outcome = FetchOutcome(

@@ -34,6 +34,7 @@ from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.fetch import FetchOutcome, FetchResult
 from history_backfill.store import AlertPublisher, StoreClient
+from nats.errors import NoRespondersError
 
 DAY = date(2026, 4, 1)
 TRIES = 3
@@ -311,7 +312,7 @@ def test_day_without_a_session_is_skipped_before_the_fetch(
 
 class FailingPublisher:
     async def publish(self, subject: str, payload: bytes) -> None:
-        raise RuntimeError("bus is down")
+        raise NoRespondersError("bus is down")
 
 
 def test_failed_alert_publish_keeps_the_store_error(

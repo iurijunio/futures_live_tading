@@ -20,7 +20,12 @@ from contracts.bar_store import (
 from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
 from domain.registry import Registry
 
-from history_backfill.store.errors import StoreReplyError, UnexpectedReplyError
+from history_backfill.store.errors import (
+    STORE_TRANSPORT_ERRORS,
+    StoreReplyError,
+    StoreUnreachableError,
+    UnexpectedReplyError,
+)
 
 
 class Bus(Protocol):
@@ -64,7 +69,10 @@ class StoreClient:
         message: StoreMessage,
         expected: type[T],
     ) -> T:
-        payload = await self.bus.request(subject, encode_message(message, self.registry))
+        try:
+            payload = await self.bus.request(subject, encode_message(message, self.registry))
+        except STORE_TRANSPORT_ERRORS as exc:
+            raise StoreUnreachableError(str(exc)) from exc
         reply = decode_message(payload, self.registry)
         reply_type = type(reply).__struct_config__.tag
         if isinstance(reply, StoreError):

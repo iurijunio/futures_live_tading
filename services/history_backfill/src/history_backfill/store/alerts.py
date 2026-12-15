@@ -7,7 +7,8 @@ from contracts.bar_store import ContractKey
 from contracts.subjects import ALERTS_HISTORY_BACKFILL
 from service_kit.logging import log_event
 
-from history_backfill.dependencies import DEPENDENCY_ERRORS
+from history_backfill.dependencies import log_unexpected_error
+from history_backfill.store.errors import STORE_TRANSPORT_ERRORS, StoreUnreachableError
 
 
 class Publisher(Protocol):
@@ -58,10 +59,13 @@ class AlertPublisher:
         """Best effort: a bus outage must not replace the failure that caused the alert."""
         try:
             await self.send(kind, contract, trade_date, detail, at)
-        except DEPENDENCY_ERRORS as publish_error:  # logged here; the alert log line is already written
+        except (StoreUnreachableError, *STORE_TRANSPORT_ERRORS) as publish_error:
+            # logged here; the alert log line is already written
             log_event(
                 "alert_publish_failed",
                 kind=kind.value,
                 trade_date=trade_date,
                 detail=str(publish_error),
             )
+        except Exception as exc:  # noqa: BLE001 - logged with traceback, alerting keeps going
+            log_unexpected_error("alert_publish", exc)

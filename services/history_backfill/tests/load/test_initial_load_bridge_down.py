@@ -62,6 +62,18 @@ class IncompleteClient:
         raise HistoryIncompleteError(self.requests, "missing end marker")
 
 
+class BridgeOSErrorClient:
+    """A client whose history write fails at the transport layer with an OSError."""
+
+    def __init__(self) -> None:
+        self.events: asyncio.Queue[object] = asyncio.Queue()
+        self.requests = 0
+
+    async def history(self, symbol: str, expiry: str, start: int, end: int) -> tuple[object, ...]:
+        self.requests += 1
+        raise OSError("bridge writer failed")
+
+
 def _clock() -> int:
     return NOW_NS
 
@@ -174,6 +186,20 @@ def test_incomplete_history_on_every_request_stops_the_load_and_alerts(load_refe
 
     assert completed is False
     assert client.requests == LIMIT * TRIES
+    assert [alert.kind for alert in _alerts(bus)] == [AlertKind.BRIDGE_UNREACHABLE]
+
+
+def test_bridge_transport_error_mid_load_is_reported_as_bridge_not_store(
+    load_reference: ReferenceData,
+) -> None:
+    bus = _bus(load_reference)
+    client = BridgeOSErrorClient()
+    fetcher = DayFetcher(cast(BridgeClient, client), _clock, _no_sleep, RETRY)
+
+    completed = _run(load_reference, bus, fetcher)
+
+    assert completed is False
+    assert client.requests > 0
     assert [alert.kind for alert in _alerts(bus)] == [AlertKind.BRIDGE_UNREACHABLE]
 
 

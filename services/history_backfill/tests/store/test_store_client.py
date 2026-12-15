@@ -22,7 +22,8 @@ from contracts.bar_store import (
 from contracts.reference import ReferenceData
 from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_WRITE
 from domain.bar_status import DayStatus
-from history_backfill.store import StoreClient, StoreReplyError, UnexpectedReplyError
+from history_backfill.store import StoreClient, StoreReplyError, StoreUnreachableError, UnexpectedReplyError
+from nats.errors import NoRespondersError
 
 FIRST = date(2026, 4, 1)
 MIDDLE = date(2026, 4, 2)
@@ -97,6 +98,36 @@ def test_store_error_surfaces_its_code(reference: ReferenceData) -> None:
 
         assert error.value.code is StoreErrorCode.FINAL_DAY_GUARD
         assert "too many changes" in str(error.value)
+
+    asyncio.run(scenario())
+
+
+def test_store_transport_error_is_wrapped_with_its_cause(reference: ReferenceData) -> None:
+    async def scenario() -> None:
+        class FailingBus(FakeBus):
+            async def request(self, subject: str, payload: bytes) -> bytes:
+                raise NoRespondersError("nats: no responders available for request")
+
+        client = StoreClient(FailingBus(reference.registry), reference.registry)
+
+        with pytest.raises(StoreUnreachableError) as raised:
+            await client.mark_final(final_message(FIRST))
+
+        assert isinstance(raised.value.__cause__, NoRespondersError)
+
+    asyncio.run(scenario())
+
+
+def test_programming_error_from_the_bus_is_not_wrapped(reference: ReferenceData) -> None:
+    async def scenario() -> None:
+        class BrokenBus(FakeBus):
+            async def request(self, subject: str, payload: bytes) -> bytes:
+                raise ValueError("programming bug")
+
+        client = StoreClient(BrokenBus(reference.registry), reference.registry)
+
+        with pytest.raises(ValueError, match="programming bug"):
+            await client.mark_final(final_message(FIRST))
 
     asyncio.run(scenario())
 

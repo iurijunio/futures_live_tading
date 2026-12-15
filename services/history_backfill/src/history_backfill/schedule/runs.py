@@ -3,15 +3,16 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from bridge_client import BridgeClientError
 from contracts.alerts import AlertKind
 from contracts.bar_store import ContractKey
 from domain.expiry import Contract
 
 from history_backfill.day import DayBackfill, DayResult
-from history_backfill.dependencies import DEPENDENCY_ERRORS
+from history_backfill.dependencies import log_unexpected_error
 from history_backfill.fetch import DayFetcher, FetchOutcome, FetchResult
 from history_backfill.schedule.planner import RunDue
-from history_backfill.store import AlertPublisher
+from history_backfill.store import AlertPublisher, StoreReplyError, StoreUnreachableError
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,8 +89,14 @@ class DailyRuns:
                     return False
                 if not await self._refetch_pending(contract, due):
                     continue  # the bridge stopped on an older day: this contract waits for the next run
-            except DEPENDENCY_ERRORS as exc:
+            except (StoreUnreachableError, StoreReplyError) as exc:
                 await self.report_store(str(exc))
+                return False
+            except (BridgeClientError, OSError) as exc:
+                await self.reporter.send(AlertKind.BRIDGE_UNREACHABLE, key, day, str(exc))
+                return False
+            except Exception as exc:  # noqa: BLE001 - logged with traceback; the next run still happens
+                log_unexpected_error("daily_run", exc)
                 return False
             results.append((contract, result))
         await self._check_final(due, results)

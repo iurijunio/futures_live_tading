@@ -2,18 +2,19 @@ from __future__ import annotations
 
 from datetime import date
 
+from bridge_client import BridgeClientError
 from contracts.alerts import AlertKind
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
 from history_backfill.day import DayBackfill
-from history_backfill.dependencies import DEPENDENCY_ERRORS
+from history_backfill.dependencies import log_unexpected_error
 from history_backfill.fetch import FetchResult
 from history_backfill.load.bridge_watch import BridgeWatch
 from history_backfill.load.planner import DayClass, LoadPlanner, classify, holds_data
 from history_backfill.load.summary import summarize
 from history_backfill.schedule import FetchObserver
-from history_backfill.store import StoreReplyError
+from history_backfill.store import StoreReplyError, StoreUnreachableError
 
 WALK_DONE = "done"
 PENDING_UNKNOWN = "unknown"
@@ -36,20 +37,42 @@ class InitialLoad:
         self.fault = False  # a trading contract answered unknown: a setup fault for the current symbol
         self.visited: list[Contract] = []  # every contract the walk reached, for the summary
         self.reach: dict[tuple[str, str], date] = {}  # the oldest day the walk asked for each contract
+        self.store_reported = False
 
     async def run(self) -> bool:
-        """False when the bridge stopped the whole load; the next start resumes it.
+        """False when a dependency stopped the whole load; the next start resumes it.
 
         A setup fault stops only the symbol it happened on: the bridge is shared, the setup is not.
         The summary is logged however the load ends.
         """
+        self.store_reported = False
         try:
             for symbol in self.planner.symbols():
                 if not await self._load_symbol(symbol):
                     return False
             return True
+        except (StoreUnreachableError, StoreReplyError) as exc:
+            await self._report_store(str(exc))
+            return False
+        except (BridgeClientError, OSError) as exc:
+            await self._report_bridge(str(exc))
+            return False
+        except Exception as exc:  # noqa: BLE001 - logged with traceback, never labelled as an outage
+            log_unexpected_error("initial_load", exc)
+            return False
         finally:
             await self._summarize()
+
+    async def _report_store(self, detail: str) -> None:
+        """Sends one store_unreachable alert per load, however many store calls fail."""
+        if self.store_reported:
+            return
+        self.store_reported = True
+        await self.watch.reporter.send(AlertKind.STORE_UNREACHABLE, None, None, detail)
+
+    async def _report_bridge(self, detail: str) -> None:
+        key, day = self.watch.position if self.watch.position is not None else (None, None)
+        await self.watch.reporter.send(AlertKind.BRIDGE_UNREACHABLE, key, day, detail)
 
     async def _summarize(self) -> None:
         """One line per visited contract, from the oldest day the walk asked for it.
@@ -62,8 +85,11 @@ class InitialLoad:
                 continue
             try:
                 days = await self.planner.status(contract, first, self.planner.today())
-            except (DEPENDENCY_ERRORS, StoreReplyError) as exc:
-                await self.watch.reporter.send(AlertKind.STORE_UNREACHABLE, None, None, str(exc))
+            except (StoreUnreachableError, StoreReplyError) as exc:
+                await self._report_store(str(exc))
+                return
+            except Exception as exc:  # noqa: BLE001 - logged with traceback, summary stops there
+                log_unexpected_error("load_summary", exc)
                 return
             found = summarize(days)
             log_event(

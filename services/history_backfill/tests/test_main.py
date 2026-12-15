@@ -32,7 +32,7 @@ GROUPS = 2
 RUNS = 2
 LOAD_AND_RUNS = 3
 CORRECTED_CLOSE = 2_000_000
-BRIDGE_RUNS_CHECKED = 1  # the first daily run that fails on the bridge
+BRIDGE_RUNS_CHECKED = 2  # the store probe, then the first daily run that fails on the bridge
 CONNECTS_BEFORE_RUN = 2  # the load's connect and the daily run's connect
 FUTURE_FLOORS = ((TEST_SYMBOL, "2099-01-01"),)
 
@@ -325,7 +325,7 @@ def test_nats_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
 
     assert result == 0
     assert len(alerts(bus, AlertKind.STORE_UNREACHABLE)) == 1
-    assert sleep.calls[0] == pytest.approx(1.0)
+    assert sleep.calls[0] == pytest.approx(0.5)  # the startup wait for the store
     alert_lines = [
         item
         for item in logs(capsys)

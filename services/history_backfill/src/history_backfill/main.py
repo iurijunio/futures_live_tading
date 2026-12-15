@@ -10,17 +10,28 @@ from typing import Protocol
 from bridge_client import BridgeClient, BridgeClientError, ClientConfig
 from bridge_client.events import BridgeEvent
 from contracts.alerts import AlertKind
+from contracts.bar_store import SCHEMA_VERSION, ContractKey, StatusReport
 from contracts.bars import BarMessage
 from contracts.reference import ReferenceData, load_reference
+from domain.bar_quality import bar_datetime
+from domain.expiry import Contract, generate_contracts
 from service_kit.logging import log_event
 
-from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, load_config
+from history_backfill.config import DEFAULT_CONFIG_FILE, BackfillConfig, RetryConfig, load_config
 from history_backfill.day import DayBackfill
-from history_backfill.dependencies import DEPENDENCY_ERRORS
+from history_backfill.dependencies import log_unexpected_error
 from history_backfill.fetch import DayFetcher
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
 from history_backfill.schedule import AlertReporter, DailyPlanner, DailyRuns, FetchObserver
-from history_backfill.store import AlertPublisher, NatsBus, StoreClient
+from history_backfill.store import (
+    STORE_TRANSPORT_ERRORS,
+    AlertPublisher,
+    NatsBus,
+    StoreClient,
+    StoreReplyError,
+    StoreUnreachableError,
+)
+from history_backfill.store.readiness import wait_until_answering
 from history_backfill.windows import ContractWindow
 
 MARKET_DIR = Path(__file__).resolve().parents[4] / "config" / "market"
@@ -99,9 +110,10 @@ async def _serve(
     bridge_state = Connection()
 
     async def prepare() -> bool:
-        store_ready = await connect_bus(bus, reporter, bus_state)
+        if not bus_state.ready:
+            bus_state.ready = await wait_for_store(bus, reference, config.retry, deps, reporter)
         bridge_ready = await connect_bridge(client, reporter, bridge_state)
-        return store_ready and bridge_ready
+        return bus_state.ready and bridge_ready
 
     def reset() -> None:
         bus_state.ready = False
@@ -127,20 +139,53 @@ async def close_dependencies(client: BridgeLike, bus: BusLike) -> None:
     for close in (client.close, bus.close):
         try:
             await close()
-        except DEPENDENCY_ERRORS as exc:  # swallow: shutdown cannot revive a dead dependency
+        except (*STORE_TRANSPORT_ERRORS, StoreUnreachableError, BridgeClientError) as exc:
+            # swallow: shutdown cannot revive a dead dependency
             log_event("close_failed", error=str(exc))
+        except Exception as exc:  # noqa: BLE001 - logged with traceback; shutdown keeps going
+            log_unexpected_error("close_dependencies", exc)
 
 
-async def connect_bus(bus: BusLike, reporter: AlertReporter, state: Connection) -> bool:
-    if state.ready:
-        return True
-    try:
-        await bus.connect()
-        state.ready = True
-        return True
-    except DEPENDENCY_ERRORS as exc:
-        await reporter.send(AlertKind.STORE_UNREACHABLE, None, None, str(exc))
-        return False
+def probe_contracts(reference: ReferenceData, symbol: str, now: int) -> list[Contract]:
+    """Contracts of the symbol for the year of `now`: real expiries for the readiness probe."""
+    instrument = reference.registry.get(symbol)
+    calendar = ContractWindow(reference).calendar(symbol)
+    year = bar_datetime(now).date().year
+    return list(generate_contracts(instrument, calendar, year, year))
+
+
+async def wait_for_store(
+    bus: BusLike,
+    reference: ReferenceData,
+    retry: RetryConfig,
+    deps: Dependencies,
+    reporter: AlertReporter,
+) -> bool:
+    """Waits until the NATS bus connects and `bar_store` answers a status request.
+
+    Retries on the configured schedule until `stop`; the probe asks one day of the first registry
+    contract, so any typed store reply proves the store is answering.
+    """
+    symbol = reference.registry.symbols()[0]
+    expiry = probe_contracts(reference, symbol, deps.clock())[0].expiry
+    day = bar_datetime(deps.clock()).date().isoformat()
+    report = StatusReport(SCHEMA_VERSION, ContractKey(symbol, expiry), day, day, deps.clock())
+
+    async def probe() -> None:
+        try:
+            await bus.connect()
+        except STORE_TRANSPORT_ERRORS as exc:
+            raise StoreUnreachableError(str(exc)) from exc
+        try:
+            await StoreClient(bus, reference.registry).status(report)
+        except StoreReplyError:
+            return  # any typed reply proves the store is answering, even an error
+
+    async def alert_once(detail: str) -> None:
+        await reporter.send(AlertKind.STORE_UNREACHABLE, None, None, detail)
+
+    stop = deps.stop if deps.stop is not None else (lambda: False)
+    return await wait_until_answering(probe, retry, deps.sleep, stop, alert_once)
 
 
 async def connect_bridge(client: BridgeLike, reporter: AlertReporter, state: Connection) -> bool:
@@ -191,21 +236,28 @@ class Service:
                 return
             await self._wait(dues[0].at)
             done_at = dues[0].at
-            if not await self.runtime.prepare():
+            try:
+                if not await self.runtime.prepare():
+                    continue
+                for due in dues:
+                    if not await self.runs.execute(due):
+                        self.runtime.reset()
+                        break
+            except Exception as exc:  # noqa: BLE001 - logged with traceback; the next due still runs
+                log_unexpected_error("daily_run", exc)
+                self.runtime.reset()
                 continue
-            for due in dues:
-                if not await self.runs.execute(due):
-                    self.runtime.reset()
-                    break
 
     async def _initial(self) -> None:
-        if not await self.runtime.prepare():
-            return
         try:
+            if not await self.runtime.prepare():
+                return
             if not await self.load.run():
                 return  # the stop is already reported; the next start resumes the load
-        except DEPENDENCY_ERRORS as exc:
+        except (StoreUnreachableError, StoreReplyError) as exc:
             await self.runs.report_store(str(exc))
+        except Exception as exc:  # noqa: BLE001 - logged with traceback; daily updates still go on
+            log_unexpected_error("initial_load", exc)
         await self.runs.check_bridge()
 
     async def _wait(self, at: int) -> None:
