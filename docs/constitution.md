@@ -51,6 +51,8 @@ Rules every agent follows in this project. Short, checkable, no wishes.
 
 ## Resource use
 The platform must be as light as possible. Memory, CPU and time are acceptance criteria, like correct data.
+It is meant for modest hardware: an old PC, an Android phone running Debian (Linux ARM64) and a small rented
+Windows cloud server, where memory and CPU are paid for. NinjaTrader itself needs Windows.
 - A service's memory does not grow with the history stored or with how long it has been running. It
   holds only what the current work needs and gives it back when that work ends.
 - An idle service uses near zero CPU: it waits for an event or a time, it does not poll in a tight loop.
