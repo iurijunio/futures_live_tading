@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from contracts.alerts import AlertKind
 from contracts.bar_store import (
@@ -32,6 +32,17 @@ from history_backfill.fetch import DayFetcher, FetchResult
 from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError, holds_bars
 from history_backfill.windows import ContractWindow
 
+# Days the daily update never retries: not traded, not closed yet, or without a calendar that can settle.
+NOT_SETTLABLE_STATUSES = frozenset(
+    {
+        DayStatus.CLOSED,
+        DayStatus.EXPIRED,
+        DayStatus.IN_PROGRESS,
+        DayStatus.UNKNOWN_CALENDAR,
+        DayStatus.UNVERIFIED_CALENDAR,
+    }
+)
+
 CALLER = "history_backfill"
 CONNECTION = "provider"
 
@@ -49,6 +60,7 @@ class DayResult:
     error: StoreErrorCode | None = None
     empty: bool = False
     unknown_open: bool = False  # a trading contract answered unknown: a setup fault, the day stays open
+    reported: bool = False  # an alert for this day was already published by the run that produced it
 
 
 class DayBackfill:
@@ -68,7 +80,7 @@ class DayBackfill:
         self.windows = windows
         self.clock = clock
 
-    async def run(self, contract: Contract, trade_date: date, force: bool = False) -> DayResult:
+    async def run(self, contract: Contract, trade_date: date) -> DayResult:
         schedule, holidays = self._calendar(contract)
         session = expected_minutes(trade_date, schedule)
         day = trade_date.isoformat()
@@ -78,7 +90,7 @@ class DayBackfill:
             return DayResult(trade_date, empty=True)  # no session, so no bars can exist for the day
         start, end = to_ns(session[0].start), to_ns(session[-1].end)
         result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
-        return await self.settle(contract, trade_date, result, (start, end), force)
+        return await self.settle(contract, trade_date, result, (start, end))
 
     async def settle(
         self,
@@ -86,7 +98,6 @@ class DayBackfill:
         trade_date: date,
         result: FetchResult,
         span: tuple[int, int],
-        force: bool = False,
     ) -> DayResult:
         """Writes the day's bars from a fetch that covered `span`, then marks the day when allowed.
 
@@ -100,8 +111,8 @@ class DayBackfill:
         try:
             if result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
                 await self._report_unknown_contract(key, day)
-                return DayResult(trade_date, unknown_open=self._trading_now(contract))
-            await self._write(key, day, result.bars, record, force)
+                return DayResult(trade_date, unknown_open=self._trading_now(contract), reported=True)
+            await self._write(key, day, result.bars, record)
             reason = self._final_reason(result, close)
             if reason is not None:
                 log_event(
@@ -118,6 +129,32 @@ class DayBackfill:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
 
+    async def pending_before(self, contract: Contract, day: date) -> list[date]:
+        """Closed days before `day` that the store reports as not final, newest first.
+
+        The store only reports days it has touched. The search starts at the last day it reports, so a
+        day that failed and was written as not final comes back here; a day never touched is not
+        guessed at. No look-back length is assumed.
+        """
+        key = ContractKey(contract.symbol, contract.expiry)
+        last = day - timedelta(days=1)
+        report = await self.store.status(
+            StatusReport(SCHEMA_VERSION, key, self.store_first_day(contract), last.isoformat(), self.clock())
+        )
+        pending = [
+            date.fromisoformat(item.trade_date)
+            for item in report.days
+            if not item.final and item.status not in NOT_SETTLABLE_STATUSES
+        ]
+        return sorted(pending, reverse=True)
+
+    def store_first_day(self, contract: Contract) -> str:
+        """The earliest day the store can hold for the contract: the day it was first listed.
+
+        No bars can exist before the contract was listed, so this is a calendar fact, not a look-back.
+        """
+        return contract.active_from.date().isoformat()
+
     def _trading_now(self, contract: Contract) -> bool:
         return to_ns(contract.active_from) <= self.clock() <= to_ns(contract.last_minute)
 
@@ -130,7 +167,7 @@ class DayBackfill:
             StatusReport(
                 SCHEMA_VERSION,
                 ContractKey(contract.symbol, contract.expiry),
-                self.windows.history_start(contract).isoformat(),
+                self.store_first_day(contract),
                 contract.last_minute.date().isoformat(),
                 now,
             )
@@ -157,11 +194,10 @@ class DayBackfill:
         day: str,
         bars: Sequence[BarMessage],
         record: FetchRecord,
-        force: bool,
     ) -> None:
         for first in range(0, len(bars), MAX_BARS_PER_BATCH):
             batch = list(bars[first : first + MAX_BARS_PER_BATCH])
-            await self.store.write(WriteBars(SCHEMA_VERSION, key, record, force, batch))
+            await self.store.write(WriteBars(SCHEMA_VERSION, key, record, False, batch))
         log_event("day_written", contract=_fields(key), trade_date=day, bars=len(bars))
 
     def _final_reason(self, result: FetchResult, close: datetime | None) -> str | None:

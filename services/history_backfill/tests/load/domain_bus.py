@@ -83,6 +83,15 @@ class DomainLoadBus(LoadBus):
     def status_of(self, symbol: str, expiry: str, day: date) -> DayStatus:
         return self._status_day(contract_for(self.reference, symbol, expiry), day).status
 
+    def status_days_for(self, symbol: str, expiry: str, first: date, last: date) -> list[StatusDay]:
+        """The store's status of the trading days from `first` to `last`, the range the load asks for."""
+        contract = contract_for(self.reference, symbol, expiry)
+        return [
+            self._status_day(contract, day)
+            for day in trading_days(self.reference, contract)
+            if first <= day <= last
+        ]
+
     def _status(self, message: StatusReport) -> bytes:
         self.status_requests.append(message)
         symbol = message.contract.symbol

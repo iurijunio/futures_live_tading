@@ -24,7 +24,7 @@ Open four PowerShell windows in the project folder. In windows 2 and 4, first se
 ## How to know it worked
 - Window 2 prints `PASS` lines and no `FAIL`.
 - Window 4 prints `day_final` lines for recent MNQ days.
-- This prints `final` for each finished day:
-  `uv run python scripts/backfill_status.py --symbol MNQ --expiry <YYYY-MM> --from <first day> --to <last day>`
+- When the initial load ends or stops, window 4 prints one `contract_summary` line per contract:
+  `days_with_bars`, `bars`, `first_day`, `last_day` and `days_not_final`. Read the MNQ lines there.
 
 Close the windows with Ctrl+C when done.

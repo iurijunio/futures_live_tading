@@ -1,7 +1,10 @@
+> **Changed by the owner on 2026-12-14.** One daily download per closed session, after `schedule.update_delay_hours`;
+> the after-close and second runs are removed, and so is `force` (the manual command is gone).
+
 # Task: daily runs and service loop
 
 ## Goal
-Implement `DailyPlanner` and `main.py`: initial load, then the after-close and second runs per
+Implement `DailyPlanner` and `main.py`: initial load, then one daily run per
 calendar group, with the alerts and failure behavior of the spec, covering AC5 to AC7, AC10 and AC15
 of `docs/features/005-history-backfill/spec.md` ("Daily routine", "Failures", "Alerts"); see
 `plan.md` Run 3.

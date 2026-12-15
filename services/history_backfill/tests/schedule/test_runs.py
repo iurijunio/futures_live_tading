@@ -16,7 +16,7 @@ from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.config import RetryConfig
 from history_backfill.day import DayBackfill
 from history_backfill.fetch import DayFetcher
-from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue, RunKind
+from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue
 from history_backfill.store import AlertPublisher, StoreClient
 from nats.errors import Error as NatsError
 
@@ -56,7 +56,6 @@ def test_a_day_before_its_close_is_written_but_never_marked_final(
     end = session_bounds(reference, DAY)[1]
     due = RunDue(
         to_ns(close + timedelta(minutes=30)),
-        RunKind.AFTER_CLOSE,
         DAY,
         group,
         (contract_for(reference),),
@@ -68,7 +67,7 @@ def test_a_day_before_its_close_is_written_but_never_marked_final(
     assert len(bus.writes) == 1
     assert bus.writes[0].fetch_record.fetched_at < to_ns(close)
     assert bus.finals == []
-    assert bus.published == []
+    assert [alert.kind for _, alert in bus.published] == [AlertKind.DAY_NOT_FINAL]
 
 
 def test_reporter_logs_one_alert_with_ac14_fields(

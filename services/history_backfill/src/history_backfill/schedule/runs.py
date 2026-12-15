@@ -10,7 +10,7 @@ from domain.expiry import Contract
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import DayFetcher, FetchOutcome, FetchResult
-from history_backfill.schedule.planner import RunDue, RunKind
+from history_backfill.schedule.planner import RunDue
 from history_backfill.store import AlertPublisher
 
 
@@ -84,14 +84,29 @@ class DailyRuns:
             day = due.trade_date.isoformat()
             try:
                 result = await self.backfill.run(contract, due.trade_date)
+                if not await self.check_bridge(key, day):
+                    return False
+                if not await self._refetch_pending(contract, due):
+                    continue  # the bridge stopped on an older day: this contract waits for the next run
             except DEPENDENCY_ERRORS as exc:
                 await self.report_store(str(exc))
                 return False
-            if not await self.check_bridge(key, day):
-                return False
             results.append((contract, result))
-        if due.kind is RunKind.SECOND:
-            await self._check_final(due, results)
+        await self._check_final(due, results)
+        return True
+
+    async def _refetch_pending(self, contract: Contract, due: RunDue) -> bool:
+        """Fetches again every closed day before the run's day that the store does not hold as final.
+
+        Stops at the first day the bridge does not answer and reports it with that day's date, so a
+        bridge that is down costs one failed day, not the whole history. True when all of them ran.
+        """
+        key = ContractKey(contract.symbol, contract.expiry)
+        for day in await self.backfill.pending_before(contract, due.trade_date):
+            self.observer.reset()
+            await self.backfill.run(contract, day)
+            if not await self.check_bridge(key, day.isoformat()):
+                return False
         return True
 
     async def report_store(self, detail: str) -> None:
@@ -106,10 +121,10 @@ class DailyRuns:
 
     async def _check_final(self, due: RunDue, results: Sequence[tuple[Contract, DayResult]]) -> None:
         for contract, result in results:
-            if result.status is not None:
+            if result.status is not None or result.reported:
                 continue
             key = ContractKey(contract.symbol, contract.expiry)
-            detail = "day is not final after the second run"
+            detail = "day is not final after the daily run"
             if result.error is not None:
                 detail = f"{detail}: {result.error.value}"
             day = due.trade_date.isoformat()

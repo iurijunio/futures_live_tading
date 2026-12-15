@@ -67,14 +67,10 @@ flowchart LR
   `execution`.
 
 ## Owner tools
-- `history_backfill.command`: refetch a date range by hand. With `--force` it is also the fix after a
-  `final_day_guard` alert, so it is an operator action, not only diagnosis. Today it is a separate
-  process with its own connections; serving it through the gateway needs its own task.
-- `scripts/backfill_status.py`: print each day's status from `bar_store`.
 - `scripts/check_bridge.py`: check the AddOn end to end.
 
 ## Open decisions
 Recorded in `docs/research/architecture-review-713a018.md`. The owner decides them when the
-`nt-bridge-orders` and `execution` specs are written: NATS and gateway security, whether `--force`
-and manual orders may come from the screen, OS service manager or own supervisor, and whether alerts
+`nt-bridge-orders` and `execution` specs are written: NATS and gateway security, whether manual
+orders may come from the screen, OS service manager or own supervisor, and whether alerts
 and order events are kept in JetStream.

@@ -2,28 +2,26 @@ from pathlib import Path
 
 import pytest
 from history_backfill.config import (
-    DEFAULT_AFTER_CLOSE_MINUTES,
     DEFAULT_FACTOR,
     DEFAULT_FIRST_WAIT,
     DEFAULT_HISTORY_TIMEOUT,
     DEFAULT_HOST,
     DEFAULT_PORT,
     DEFAULT_REQUEST_TIMEOUT,
-    DEFAULT_SECOND_HOURS,
     DEFAULT_TRIES,
+    DEFAULT_UPDATE_HOURS,
     TOKEN_ENV,
     load_config,
-    load_nats_url,
 )
 
 CUSTOM_HOST = "bridge-host"
 CUSTOM_PORT = 1234
 CUSTOM_TIMEOUT = 1.5
 CUSTOM_TRIES = 4
-CUSTOM_MINUTES = 10
+CUSTOM_HOURS = 2
 CUSTOM_FAILURES = 2
 CUSTOM_REQUEST = 2
-CUSTOM_SECONDS = CUSTOM_MINUTES * 60
+CUSTOM_SECONDS = CUSTOM_HOURS * 3600
 VALID_STORE = '[store]\nnats_url = "nats://127.0.0.1:4222"'
 REPO_BRIDGE_FAILURES = 3
 REPO_REQUEST_MONTHS = 1
@@ -48,8 +46,7 @@ def test_defaults_come_from_the_service_file() -> None:
         DEFAULT_FACTOR,
         DEFAULT_TRIES,
     )
-    assert config.schedule.after_close_delay.total_seconds() == DEFAULT_AFTER_CLOSE_MINUTES * 60
-    assert config.schedule.second_delay.total_seconds() == DEFAULT_SECOND_HOURS * 3600
+    assert config.schedule.update_delay.total_seconds() == DEFAULT_UPDATE_HOURS * 3600
     assert config.load.max_bridge_failures == REPO_BRIDGE_FAILURES
     assert config.load.request_months == REPO_REQUEST_MONTHS
     assert config.load.earliest == {}
@@ -63,7 +60,7 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
         '[store]\nnats_url = "nats://bus:4222"\n'
         f"request_timeout = {CUSTOM_TIMEOUT}\n"
         f"[retry]\nfirst_wait = 0.25\nfactor = 3.0\ntries = {CUSTOM_TRIES}\n"
-        f"[schedule]\nafter_close_delay_minutes = {CUSTOM_MINUTES}\nsecond_delay_hours = 2\n"
+        f"[schedule]\nupdate_delay_hours = {CUSTOM_HOURS}\n"
         f"[load]\nmax_bridge_failures = {CUSTOM_FAILURES}\nrequest_months = {CUSTOM_REQUEST}\n"
         "[load.earliest]\nZZZZ = 2020-01-01\n",
         encoding="utf-8",
@@ -75,7 +72,7 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
     assert config.bridge.port == CUSTOM_PORT
     assert config.store.request_timeout == CUSTOM_TIMEOUT
     assert config.retry.tries == CUSTOM_TRIES
-    assert config.schedule.after_close_delay.total_seconds() == CUSTOM_SECONDS
+    assert config.schedule.update_delay.total_seconds() == CUSTOM_SECONDS
     assert config.load.earliest["ZZZZ"].isoformat() == "2020-01-01"
 
 
@@ -90,8 +87,7 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
         ("retry.first_wait", "[retry]\nfirst_wait = -1\n"),
         ("retry.factor", "[retry]\nfactor = 0.5\n"),
         ("retry.tries", "[retry]\ntries = 0\n"),
-        ("schedule.after_close_delay_minutes", "[schedule]\nafter_close_delay_minutes = -1\n"),
-        ("schedule.second_delay_hours", "[schedule]\nsecond_delay_hours = -1\n"),
+        ("schedule.update_delay_hours", "[schedule]\nupdate_delay_hours = -1\n"),
         ("load.earliest.ZZZZ", '[load.earliest]\nZZZZ = "yesterday"\n'),
     ],
 )
@@ -111,16 +107,6 @@ def test_missing_nats_url_names_its_key(text: str, tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match=r"store\.nats_url is required"):
         load_config(path)
-    with pytest.raises(ValueError, match=r"store\.nats_url is required"):
-        load_nats_url(path)
-
-
-def test_load_nats_url_reads_only_the_bus_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(TOKEN_ENV, raising=False)
-    path = tmp_path / "history_backfill.toml"
-    path.write_text('[store]\nnats_url = "nats://bus:4222"\n', encoding="utf-8")
-
-    assert load_nats_url(path) == "nats://bus:4222"
 
 
 def test_missing_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

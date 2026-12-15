@@ -142,10 +142,10 @@ def test_days_before_the_first_bar_are_marked_empty_and_not_asked_again(
     assert DayStatus.FINAL_NO_DATA in statuses
     answered = [day for day in before if bus.status_of(TEST_SYMBOL, NEWER, day) is DayStatus.FINAL_NO_DATA]
 
-    second_run = FirstBarFetcher(reference, first)
-    assert _run(reference, bus, second_run)
+    restarted_run = FirstBarFetcher(reference, first)
+    assert _run(reference, bus, restarted_run)
 
-    for expiry, start, end in second_run.calls:
+    for expiry, start, end in restarted_run.calls:
         if expiry == NEWER:
             assert not any(_session_in(reference, day, start, end) for day in answered)
 

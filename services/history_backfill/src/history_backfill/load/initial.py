@@ -2,14 +2,18 @@ from __future__ import annotations
 
 from datetime import date
 
+from contracts.alerts import AlertKind
 from domain.expiry import Contract
 from service_kit.logging import log_event
 
 from history_backfill.day import DayBackfill
+from history_backfill.dependencies import DEPENDENCY_ERRORS
 from history_backfill.fetch import FetchResult
 from history_backfill.load.bridge_watch import BridgeWatch
-from history_backfill.load.planner import DayClass, LoadPlanner, classify
+from history_backfill.load.planner import DayClass, LoadPlanner, classify, holds_data
+from history_backfill.load.summary import summarize
 from history_backfill.schedule import FetchObserver
+from history_backfill.store import StoreReplyError
 
 WALK_DONE = "done"
 PENDING_UNKNOWN = "unknown"
@@ -30,16 +34,48 @@ class InitialLoad:
         self.observer = observer
         self.watch = watch
         self.fault = False  # a trading contract answered unknown: a setup fault for the current symbol
+        self.visited: list[Contract] = []  # every contract the walk reached, for the summary
+        self.reach: dict[tuple[str, str], date] = {}  # the oldest day the walk asked for each contract
 
     async def run(self) -> bool:
         """False when the bridge stopped the whole load; the next start resumes it.
 
         A setup fault stops only the symbol it happened on: the bridge is shared, the setup is not.
+        The summary is logged however the load ends.
         """
-        for symbol in self.planner.symbols():
-            if not await self._load_symbol(symbol):
-                return False
-        return True
+        try:
+            for symbol in self.planner.symbols():
+                if not await self._load_symbol(symbol):
+                    return False
+            return True
+        finally:
+            await self._summarize()
+
+    async def _summarize(self) -> None:
+        """One line per visited contract, from the oldest day the walk asked for it.
+
+        The load has already ended, so a store failure is reported once and the summary stops there.
+        """
+        for contract in self.visited:
+            first = self.reach.get((contract.symbol, contract.expiry))
+            if first is None:
+                continue
+            try:
+                days = await self.planner.status(contract, first, self.planner.today())
+            except (DEPENDENCY_ERRORS, StoreReplyError) as exc:
+                await self.watch.reporter.send(AlertKind.STORE_UNREACHABLE, None, None, str(exc))
+                return
+            found = summarize(days)
+            log_event(
+                "contract_summary",
+                symbol=contract.symbol,
+                expiry=contract.expiry,
+                days_with_bars=found.days_with_bars,
+                bars=found.bars,
+                first_day=found.first_day,
+                last_day=found.last_day,
+                days_not_final=found.days_not_final,
+            )
 
     async def _load_symbol(self, symbol: str) -> bool:
         self.fault = False
@@ -75,6 +111,7 @@ class InitialLoad:
 
     async def _walk(self, contract: Contract) -> bool:
         """True when the contract has bars somewhere in its history the walk reached."""
+        self.visited.append(contract)
         limit = self.planner.empty_limit(contract.symbol)
         found = False
         empties = 0
@@ -82,10 +119,10 @@ class InitialLoad:
             if self._stopped():
                 return found
             unknown = await self._range(contract, first, last)
-            classes = {classify(day) for day in await self.planner.status(contract, first, last)}
-            if DayClass.DATA in classes:
+            days = await self.planner.status(contract, first, last)
+            if any(holds_data(day) for day in days):
                 found, empties = True, 0
-            elif DayClass.PENDING not in classes:
+            elif not any(classify(day) is DayClass.PENDING for day in days):
                 empties += 1  # every day answered with no bars, or nothing to answer
             if unknown:
                 return found or await self._stored(contract)  # the source does not know it: the store decides
@@ -97,10 +134,12 @@ class InitialLoad:
         """True when the store already holds bars for the contract, anywhere in its history."""
         first, last = self.planner.history_span(contract)
         days = await self.planner.status(contract, first, last)
-        return any(classify(day) is DayClass.DATA for day in days)
+        return any(holds_data(day) for day in days)
 
     async def _range(self, contract: Contract, first: date, last: date) -> bool:
         """Fetches the pending days of one range with one request; True when the source does not know it."""
+        key = (contract.symbol, contract.expiry)
+        self.reach[key] = min(first, self.reach.get(key, first))
         days = await self.planner.status(contract, first, last)
         pending = sorted(
             date.fromisoformat(day.trade_date) for day in days if classify(day) is DayClass.PENDING

@@ -25,20 +25,25 @@ LISTING_YEARS_AHEAD = 2
 
 
 class DayClass(StrEnum):
-    DATA = "data"  # the store holds bars
-    EMPTY = "empty"  # answered with no bars: final, nothing to ask again
-    PENDING = "pending"  # still to fetch
+    DATA = "data"  # final, and the store holds bars
+    EMPTY = "empty"  # final with no bars: nothing to ask again
+    PENDING = "pending"  # not final yet: fetch it again, whether or not it holds bars
     SKIP = "skip"  # not a trading day yet or a closed day
 
 
 def classify(day: StatusDay) -> DayClass:
-    if day_holds_bars(day):
-        return DayClass.DATA
     if day.status in NON_TRADING_STATUSES or day.status in OPEN_STATUSES:
         return DayClass.SKIP
+    if day.final and day_holds_bars(day):
+        return DayClass.DATA
     if day.final or day.status is DayStatus.FINAL_NO_DATA:
         return DayClass.EMPTY
     return DayClass.PENDING
+
+
+def holds_data(day: StatusDay) -> bool:
+    """True when the store holds bars for the day, final or not: the walk must not stop on them."""
+    return day_holds_bars(day)
 
 
 class LoadPlanner:

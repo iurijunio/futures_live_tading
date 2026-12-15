@@ -27,6 +27,8 @@ from domain.registry import Registry
 from history_backfill.fetch import FetchOutcome, FetchResult
 from msgspec import structs
 
+FINAL_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.FINAL_NO_DATA})
+
 ContractStatuses = MutableMapping[tuple[str, str], Sequence[StatusDay]]
 
 
@@ -98,7 +100,7 @@ class LoadBus:
         days = list(self.statuses.get(pair, ()))
         for index, item in enumerate(days):
             if date.fromisoformat(item.trade_date) == day:
-                days[index] = structs.replace(item, status=status)
+                days[index] = structs.replace(item, status=status, final=True)
                 break
         self.statuses[pair] = tuple(days)
 
@@ -142,7 +144,9 @@ def days_with_status(
     day = contract.active_from.date()
     while day <= contract.last_minute.date():
         if expected_minutes(day, schedule):
-            days.append(status_day(day, status_for(day)))
+            status = status_for(day)
+            final = status in FINAL_STATUSES
+            days.append(status_day(day, status, final=final))
         day += timedelta(days=1)
     return tuple(days)
 

@@ -89,7 +89,6 @@ def make_fetcher(
 @dataclass(frozen=True, slots=True)
 class RunOptions:
     clock: int | None = None
-    force: bool = False
     day: date = DAY
 
 
@@ -110,7 +109,7 @@ def run_day(
         windows_for(reference),
         lambda: clock,
     )
-    return asyncio.run(service.run(contract_for(reference), options.day, force=options.force))
+    return asyncio.run(service.run(contract_for(reference), options.day))
 
 
 def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
@@ -233,7 +232,6 @@ def test_batches_are_bounded_and_each_carries_a_fetch_record(reference: Referenc
     assert [len(item.bars) for item in writes] == [MAX_BARS_PER_BATCH, MAX_BARS_PER_BATCH, 501]
     assert sum(len(item.bars) for item in writes) == LARGE_BATCH_COUNT
     assert all(item.fetch_record.caller == "history_backfill" for item in writes)
-    assert all(not item.force for item in writes)
     assert result.status is DayStatus.FINAL
 
 
@@ -250,7 +248,6 @@ def test_final_day_guard_alerts_and_sends_no_force(
     entries = logs(capsys)
 
     assert len(messages) == 1 and isinstance(messages[0], WriteBars)
-    assert not messages[0].force
     assert result.error is StoreErrorCode.FINAL_DAY_GUARD and result.status is None
     assert any(
         item["event"] == "final_day_guard"
@@ -335,16 +332,3 @@ def test_failed_alert_publish_keeps_the_store_error(
 
     assert result.error is StoreErrorCode.STORAGE_FAILURE and result.status is None
     assert any(item.get("event") == "alert_publish_failed" for item in logs(capsys))
-
-
-def test_force_is_passed_to_every_batch(reference: ReferenceData) -> None:
-    bus = FakeBus(reference.registry)
-    start, _end = session_bounds(reference)
-    fetcher = make_fetcher(reference, bars_from(start, 3))
-    bus.reply_with(write_result(), MarkFinalResult(1, DayStatus.FINAL))
-
-    result = run_day(reference, fetcher, bus, RunOptions(force=True))
-    writes = [item for item in decode_requests(bus, reference.registry) if isinstance(item, WriteBars)]
-
-    assert all(item.force for item in writes)
-    assert result.status is DayStatus.FINAL

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from backfill_support import bar, make_market, status_result, write_result
+from backfill_support import bar, make_market, status_day, status_result, write_result
 from bridge_client import BridgeClientError, BridgeEvent
 from contracts.alerts import BackfillAlert, decode_alert
 from contracts.bar_store import (
@@ -210,6 +210,15 @@ class DailyBus:
                 for day in self.status_days.get(key, ())
                 if first <= date.fromisoformat(day.trade_date) <= last
             ]
+            marked = {
+                item.trade_date for item in self.finals if (item.contract.symbol, item.contract.expiry) == key
+            }
+            known = {day.trade_date for day in days}
+            days += [
+                status_day(date.fromisoformat(day), DayStatus.FINAL, final=True)
+                for day in sorted(marked - known)
+                if first <= date.fromisoformat(day) <= last
+            ]
             return encode_message(status_result(days), self.registry)
         if isinstance(message, WriteBars):
             self.writes.append(message)
@@ -255,8 +264,7 @@ factor = 2.0
 tries = 3
 
 [schedule]
-after_close_delay_minutes = 30
-second_delay_hours = 15
+update_delay_hours = 15
 
 [load]
 max_bridge_failures = 3

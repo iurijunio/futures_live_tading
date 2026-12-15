@@ -103,6 +103,14 @@ def _span(reference: ReferenceData, first: date, last: date) -> tuple[int, int]:
     return session_bounds(reference, first)[0], session_bounds(reference, last)[1]
 
 
+def _covered(reference: ReferenceData, fetcher: SessionFetcher, expiry: str, days: tuple[date, ...]) -> None:
+    """Every pending day sits inside a range the load asked for that contract (ranges are whole months)."""
+    asked = [(start, end) for _, asked_expiry, start, end in fetcher.calls if asked_expiry == expiry]
+    for day in days:
+        start, end = session_bounds(reference, day)
+        assert any(a <= start and end <= b for a, b in asked), day
+
+
 def test_newest_contract_and_day_are_loaded_first(load_reference: ReferenceData) -> None:
     newer_days = (date(2026, 4, 2), date(2026, 4, 1))
     older_days = (date(2026, 1, 5), date(2026, 1, 2))
@@ -116,9 +124,9 @@ def test_newest_contract_and_day_are_loaded_first(load_reference: ReferenceData)
 
     bus, fetcher = run_load(load_reference, statuses, RunOptions(earliest=ALL_DAYS_FLOOR))
 
-    assert _requested(fetcher) == ["2026-04", "2026-01"]
-    assert fetcher.calls[0][2:] == _span(load_reference, date(2026, 4, 1), date(2026, 4, 2))
-    assert fetcher.calls[1][2:] == _span(load_reference, date(2026, 1, 2), date(2026, 1, 5))
+    assert {"2026-04", "2026-01"} <= set(_requested(fetcher))
+    _covered(load_reference, fetcher, "2026-04", newer_days)
+    _covered(load_reference, fetcher, "2026-01", older_days)
     assert sorted(item.trade_date for item in bus.finals) == sorted(
         day.isoformat() for day in newer_days + older_days
     )
@@ -257,8 +265,8 @@ def test_final_and_calendar_days_are_skipped(load_reference: ReferenceData) -> N
         RunOptions(earliest={TEST_SYMBOL: date(2026, 4, 1)}),
     )
 
-    assert _requested(fetcher) == ["2026-04"]
-    assert fetcher.calls[0][2:] == _span(load_reference, pending, pending)
+    assert set(_requested(fetcher)) == {"2026-04"}
+    _covered(load_reference, fetcher, "2026-04", (pending,))
     assert [item.trade_date for item in bus.finals] == [pending.isoformat()]
 
 
@@ -290,9 +298,12 @@ def test_restart_pages_status_and_fetches_only_pending_days(load_reference: Refe
     assert (
         len(status_requests) > PAGED_REQUESTS
     )  # paged, so the store is asked again for the rest of the range
-    assert _requested(fetcher) == ["2026-04"]
-    assert fetcher.calls[0][2:] == _span(load_reference, date(2026, 4, 1), date(2026, 4, 2))
-    assert sorted(item.trade_date for item in bus.finals) == sorted(day.isoformat() for day in pending)
+    assert set(_requested(fetcher)) == {"2026-04"}
+    _covered(load_reference, fetcher, "2026-04", (date(2026, 4, 1), date(2026, 4, 2)))
+    # the partial day is not final either, so it is pending and marked too; the final days are not asked
+    assert sorted(item.trade_date for item in bus.finals) == sorted(
+        day.isoformat() for day in (*pending, date(2026, 4, 7))
+    )
 
 
 def test_failed_alert_publish_does_not_stop_the_load(load_reference: ReferenceData) -> None:

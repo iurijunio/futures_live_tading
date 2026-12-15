@@ -14,7 +14,7 @@ from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.config import RetryConfig
 from history_backfill.day import DayBackfill
 from history_backfill.fetch import FetchOutcome, FetchResult
-from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue, RunKind
+from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver, RunDue
 from history_backfill.store import AlertPublisher, StoreClient
 
 DAY = date(2026, 4, 1)
@@ -48,7 +48,7 @@ def _contract(reference: ReferenceData) -> Contract:
 
 def _due(reference: ReferenceData, at: int) -> RunDue:
     group = reference.registry.get(TEST_SYMBOL).calendar_group
-    return RunDue(at, RunKind.AFTER_CLOSE, DAY, group, (_contract(reference),))
+    return RunDue(at, DAY, group, (_contract(reference),))
 
 
 def _execute(

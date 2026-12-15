@@ -20,11 +20,11 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 - The owner never researches strategies on irregular days (holidays, early closes, market-wide halts); bar-store marks them so backtests skip them.
 
 - history-backfill: every registry contract from its first minute, raw per contract, newest first; continuous series/rolls are a later feature.
-- history-backfill: own schedule + manual range command; refetch at two configured delays after each calendar group's close (mark final), no fixed clock time; retry short/empty/disconnected with backoff, never final; 5% guard refusal = log + NATS alert event, no auto force; halted day with no other holes is complete; reaches NT8 via bridge_client TCP; resumes from bar_store.status, no own state.
+- history-backfill: own schedule, one daily run per calendar group's session after `schedule.update_delay_hours` (mark final), no fixed clock time; failed days are refetched from `bar_store.status`; retry short/empty/disconnected with backoff, never final; 5% guard refusal = log + NATS alert event, no auto force; halted day with no other holes is complete; reaches NT8 via bridge_client TCP; resumes from bar_store.status, no own state.
 - Each service that needs NT8 connects directly with bridge_client (AddOn allows 32 sessions); no NT8 proxy service unless NT8 must be network-isolated.
 - Code two services share goes to packages/service_kit (runtime helpers), contracts (formats) or domain (rules, constants); never a copy per service.
 - history-backfill: branch merges into main only at the end of the feature (owner, 2026-12-13)
-- Frontend talks only to api_gateway (owner kept 713a018, 2026-12-14). From nt-bridge-orders on, each spec names the NATS subjects of its owner actions and events; the 005 manual command is a known exception for later. Security and JetStream are open owner decisions (docs/architecture.md).
+- Frontend talks only to api_gateway (owner kept 713a018, 2026-12-14). From nt-bridge-orders on, each spec names the NATS subjects of its owner actions and events; (the 005 manual command was removed on 2026-12-14). Security and JetStream are open owner decisions (docs/architecture.md).
 - No mock-shaped names: execution serves SIM and real accounts alike; SIM is configuration, not a separate service (owner, 2026-12-14).
 ## Lessons
 - Commit docs before `new`: the feature worktree starts from the local HEAD of the coordinator's checkout (any branch), so uncommitted docs are invisible to workers.

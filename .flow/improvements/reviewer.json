@@ -362,6 +362,16 @@
         "history-backfill-contract-life"
       ],
       "status": "open"
+    },
+    {
+      "id": "a87624",
+      "kind": "suggest",
+      "text": "A reviewer hook that blocks any command denies cleanup of the run's own temp folder and throwaway mutation checks; allow writes under `<temp>/flow-<run>` explicitly.",
+      "count": 1,
+      "runs": [
+        "history-backfill-simplify"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

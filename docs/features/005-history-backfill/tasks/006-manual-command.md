@@ -1,3 +1,6 @@
+> **Removed by the owner on 2026-12-14.** The manual command is out of scope: a failed day is fetched again
+> by the next start or daily update, and nothing else replaces it. Kept as a record of the decision only.
+
 # Task: manual range command
 
 ## Goal

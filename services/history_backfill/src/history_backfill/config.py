@@ -19,8 +19,7 @@ DEFAULT_REQUEST_TIMEOUT = 30.0
 DEFAULT_FIRST_WAIT = 1.0
 DEFAULT_FACTOR = 2.0
 DEFAULT_TRIES = 3
-DEFAULT_AFTER_CLOSE_MINUTES = 30
-DEFAULT_SECOND_HOURS = 15
+DEFAULT_UPDATE_HOURS = 15  # one run per closed session, late enough for NinjaTrader's corrections
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +44,7 @@ class RetryConfig:
 
 @dataclass(frozen=True, slots=True)
 class ScheduleConfig:
-    after_close_delay: timedelta = timedelta(minutes=DEFAULT_AFTER_CLOSE_MINUTES)
-    second_delay: timedelta = timedelta(hours=DEFAULT_SECOND_HOURS)
+    update_delay: timedelta = timedelta(hours=DEFAULT_UPDATE_HOURS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,13 +62,6 @@ class BackfillConfig:
     schedule: ScheduleConfig
     load: LoadConfig
     token: str
-
-
-def load_nats_url(path: Path = DEFAULT_CONFIG_FILE) -> str:
-    """The bus endpoint alone, for tools that do not need the bridge token."""
-    with path.open("rb") as stream:
-        raw = tomllib.load(stream)
-    return _nats_url(path, raw.get("store", {}))
 
 
 def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
@@ -96,10 +87,7 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
             tries=retry.get("tries", DEFAULT_TRIES),
         ),
         schedule=ScheduleConfig(
-            after_close_delay=timedelta(
-                minutes=schedule.get("after_close_delay_minutes", DEFAULT_AFTER_CLOSE_MINUTES)
-            ),
-            second_delay=timedelta(hours=schedule.get("second_delay_hours", DEFAULT_SECOND_HOURS)),
+            update_delay=timedelta(hours=schedule.get("update_delay_hours", DEFAULT_UPDATE_HOURS)),
         ),
         load=_load(path, raw.get("load", {})),
         token=os.environ.get(TOKEN_ENV, ""),
@@ -167,7 +155,5 @@ def _validate_timing(path: Path, config: BackfillConfig) -> None:
         raise ValueError(f"{path}: retry.factor must be at least 1")
     if config.retry.tries < 1:
         raise ValueError(f"{path}: retry.tries must be at least 1")
-    if config.schedule.after_close_delay < timedelta(0):
-        raise ValueError(f"{path}: schedule.after_close_delay_minutes cannot be negative")
-    if config.schedule.second_delay < timedelta(0):
-        raise ValueError(f"{path}: schedule.second_delay_hours cannot be negative")
+    if config.schedule.update_delay < timedelta(0):
+        raise ValueError(f"{path}: schedule.update_delay_hours cannot be negative")

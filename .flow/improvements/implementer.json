@@ -468,6 +468,16 @@
         "history-backfill-contract-life"
       ],
       "status": "open"
+    },
+    {
+      "id": "b88a5f",
+      "kind": "suggest",
+      "text": "The store should record a tried day even when no bars came back (the \"tried\" fact), so a failed day is always visible to `bar_store.status`. That closes the open case above and is the one change that would make the retry rule complete.",
+      "count": 1,
+      "runs": [
+        "history-backfill-simplify"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

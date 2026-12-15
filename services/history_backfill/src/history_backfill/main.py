@@ -167,7 +167,7 @@ def client_config(config: BackfillConfig, market_dir: Path, clock: Callable[[], 
 
 
 class Service:
-    """Runs the initial load, then sleeps to each after-close and second run."""
+    """Runs the initial load, then sleeps to each group's daily run."""
 
     def __init__(
         self,
