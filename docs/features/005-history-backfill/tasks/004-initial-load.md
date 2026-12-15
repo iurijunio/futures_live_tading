@@ -37,8 +37,8 @@ Also close the review leftovers of task 003 (`day/backfill.py` and its tests):
 - `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` pass.
 - Tests cover: two contracts loaded newest contract first and newest day first; empty days between
   days with bars do not stop the walk back; a contract with every day `final_no_data` stops older
-  contracts of that symbol; the earliest date stops the walk; final, `closed`, `not_listed`,
-  `expired` and `in_progress` days skipped; a restart halfway fetches only days not final, with a
+  contracts of that symbol; the earliest date stops the walk; final, `closed`, `expired`
+  and `in_progress` days skipped; a restart halfway fetches only days not final, with a
   status reply paged past the size limit.
 - Each leftover of task 003 above is done, with the tests it names; a failed alert publish in
   `DayBackfill.run` has a test.

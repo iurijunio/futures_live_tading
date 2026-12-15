@@ -101,15 +101,14 @@ def check_duplicate_timestamps(bars: Sequence[BatchBar]) -> None:
 
 
 def check_contract_life(contract: Contract, bars: Sequence[BatchBar]) -> None:
-    first = to_ns(contract.first_minute)
+    """A contract's bars may start on any day; they must not come after its expiry."""
     last = to_ns(contract.last_minute)
     for bar in bars:
-        if bar.ts < first or bar.ts > last:
+        if bar.ts > last:
             raise BatchRejectError(
                 RejectCode.OUTSIDE_CONTRACT_LIFE,
                 CHECK_CONTRACT_LIFE,
-                f"bar {bar.ts} is outside {_contract_name(contract)} life: "
-                f"first {contract.first_minute.isoformat()}, "
+                f"bar {bar.ts} is after {_contract_name(contract)} expiry: "
                 f"last {contract.last_minute.isoformat()}",
                 bar.ts,
             )

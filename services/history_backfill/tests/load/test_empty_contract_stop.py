@@ -9,7 +9,7 @@ from contracts.reference import ReferenceData
 from domain.bar_status import DayStatus
 from domain.bars import to_ns
 from domain.calendar import CalendarStatus
-from domain.expiry import Contract
+from domain.expiry import Contract, shift_month
 from domain_bus import (
     calendar_of,
     contract_for,
@@ -18,7 +18,9 @@ from domain_bus import (
     trading_days,
 )
 
-NOW_NS = to_ns(datetime(2026, 12, 30, 12, tzinfo=UTC))
+NOW_NS = to_ns(
+    datetime(2026, 4, 10, 12, tzinfo=UTC)
+)  # before the next listed contract, which has no bars here
 OLD_NOW_NS = to_ns(datetime(2018, 12, 14, 12, tzinfo=UTC))
 FLOOR = {TEST_SYMBOL: date(2024, 1, 1)}
 OLD_FLOOR = {TEST_SYMBOL: date(2016, 1, 1)}
@@ -33,9 +35,10 @@ def _session_bars(reference: ReferenceData, day: date) -> tuple:
 
 
 def _data_day(reference: ReferenceData, contract: Contract) -> date:
-    # A day in the middle of the contract's life: its first session can fall before the listing.
-    days = trading_days(reference, contract)
-    return days[len(days) // 2]
+    """A trading day two months before the expiry month: inside one cycle of the expiry, as real bars are."""
+    year, month = shift_month(int(contract.expiry[:4]), int(contract.expiry[5:7]), -2)
+    day = date(year, month, 1)
+    return next(item for item in trading_days(reference, contract) if item >= day)
 
 
 def _unverified_market(tmp_path: Path) -> Path:
@@ -59,7 +62,7 @@ def test_unverified_last_day_does_not_keep_an_empty_contract_walking(tmp_path: P
 
     bus, bridge = run_domain_load(market, reference, NOW_NS, FakeConfig(history=history), FLOOR)
 
-    assert set(requested_expiries(bridge)) == {*DATA_EXPIRIES, EMPTY_EXPIRY}
+    assert {*DATA_EXPIRIES, EMPTY_EXPIRY} <= set(requested_expiries(bridge))
     assert OLDER_EXPIRY not in requested_expiries(bridge)
     empty = contract_for(reference, TEST_SYMBOL, EMPTY_EXPIRY)
     days = trading_days(reference, empty)
@@ -69,21 +72,30 @@ def test_unverified_last_day_does_not_keep_an_empty_contract_walking(tmp_path: P
     _, holidays = calendar_of(reference, TEST_SYMBOL)
     assert holidays.day_kind(expiry_day) is CalendarStatus.HOLIDAY_CLOSED
     assert bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, expiry_day) is DayStatus.UNVERIFIED_CALENDAR
-    assert bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, days[len(days) // 2]) is DayStatus.FINAL_NO_DATA
+    inside_floor = [day for day in days if day >= FLOOR[TEST_SYMBOL]]
+    assert (
+        bus.status_of(TEST_SYMBOL, EMPTY_EXPIRY, inside_floor[len(inside_floor) // 2])
+        is DayStatus.FINAL_NO_DATA
+    )
 
 
 def test_empty_contract_in_a_year_without_holiday_calendar_stops_the_load(tmp_path: Path) -> None:
     market = make_market(tmp_path / "market", months=(1, 4))
     reference = reference_from(market)
-    data_contract = contract_for(reference, TEST_SYMBOL, "2018-04")
-    config = FakeConfig(
-        history={(TEST_SYMBOL, "2018-04"): _session_bars(reference, _data_day(reference, data_contract))}
-    )
+    # 2019-01 and 2018-04 are both listed on 2018-12-14 (the previous listed month of 2019-01 is 2018-04),
+    # so both have data; 2018-01 is the first contract the source has no bars for.
+    data_expiries = ("2019-01", "2018-04")
+    history = {}
+    for expiry in data_expiries:
+        data_contract = contract_for(reference, TEST_SYMBOL, expiry)
+        history[(TEST_SYMBOL, expiry)] = _session_bars(reference, _data_day(reference, data_contract))
+    config = FakeConfig(history=history)
 
     bus, bridge = run_domain_load(market, reference, OLD_NOW_NS, config, OLD_FLOOR)
 
     requested = requested_expiries(bridge)
-    assert set(requested) == {"2018-04", "2018-01"}
+    assert {*data_expiries, "2018-01"} <= set(requested)
+    assert "2017-04" not in requested
     empty = contract_for(reference, TEST_SYMBOL, "2018-01")
     assert {bus.status_of(TEST_SYMBOL, "2018-01", day) for day in trading_days(reference, empty)} == {
         DayStatus.UNKNOWN_CALENDAR

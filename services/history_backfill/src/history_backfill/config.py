@@ -52,6 +52,7 @@ class ScheduleConfig:
 @dataclass(frozen=True, slots=True)
 class LoadConfig:
     max_bridge_failures: int
+    request_months: int
     earliest: Mapping[str, date] = field(default_factory=dict)
 
 
@@ -108,12 +109,18 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
 
 
 def _load(path: Path, raw: Mapping[str, Any]) -> LoadConfig:
-    if "max_bridge_failures" not in raw:
-        raise ValueError(f"{path}: load.max_bridge_failures is required")
-    limit = raw["max_bridge_failures"]
-    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
-        raise ValueError(f"{path}: load.max_bridge_failures must be a whole number of at least 1")
-    return LoadConfig(max_bridge_failures=limit, earliest=_earliest(path, raw))
+    limit = _whole_number(path, raw, "max_bridge_failures")
+    months = _whole_number(path, raw, "request_months")
+    return LoadConfig(max_bridge_failures=limit, request_months=months, earliest=_earliest(path, raw))
+
+
+def _whole_number(path: Path, raw: Mapping[str, Any], key: str) -> int:
+    if key not in raw:
+        raise ValueError(f"{path}: load.{key} is required")
+    value = raw[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ValueError(f"{path}: load.{key} must be a whole number of at least 1")
+    return value
 
 
 def _earliest(path: Path, raw: Mapping[str, Any]) -> Mapping[str, date]:

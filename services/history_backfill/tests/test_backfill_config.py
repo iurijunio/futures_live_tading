@@ -22,10 +22,12 @@ CUSTOM_TIMEOUT = 1.5
 CUSTOM_TRIES = 4
 CUSTOM_MINUTES = 10
 CUSTOM_FAILURES = 2
+CUSTOM_REQUEST = 2
 CUSTOM_SECONDS = CUSTOM_MINUTES * 60
 VALID_STORE = '[store]\nnats_url = "nats://127.0.0.1:4222"'
 REPO_BRIDGE_FAILURES = 3
-VALID_LOAD = "[load]\nmax_bridge_failures = 3\n"
+REPO_REQUEST_MONTHS = 1
+VALID_LOAD = "[load]\nmax_bridge_failures = 3\nrequest_months = 1\n"
 
 
 @pytest.fixture(autouse=True)
@@ -49,6 +51,7 @@ def test_defaults_come_from_the_service_file() -> None:
     assert config.schedule.after_close_delay.total_seconds() == DEFAULT_AFTER_CLOSE_MINUTES * 60
     assert config.schedule.second_delay.total_seconds() == DEFAULT_SECOND_HOURS * 3600
     assert config.load.max_bridge_failures == REPO_BRIDGE_FAILURES
+    assert config.load.request_months == REPO_REQUEST_MONTHS
     assert config.load.earliest == {}
     assert config.token == "test-token"
 
@@ -61,7 +64,8 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
         f"request_timeout = {CUSTOM_TIMEOUT}\n"
         f"[retry]\nfirst_wait = 0.25\nfactor = 3.0\ntries = {CUSTOM_TRIES}\n"
         f"[schedule]\nafter_close_delay_minutes = {CUSTOM_MINUTES}\nsecond_delay_hours = 2\n"
-        f"[load]\nmax_bridge_failures = {CUSTOM_FAILURES}\n[load.earliest]\nZZZZ = 2020-01-01\n",
+        f"[load]\nmax_bridge_failures = {CUSTOM_FAILURES}\nrequest_months = {CUSTOM_REQUEST}\n"
+        "[load.earliest]\nZZZZ = 2020-01-01\n",
         encoding="utf-8",
     )
 

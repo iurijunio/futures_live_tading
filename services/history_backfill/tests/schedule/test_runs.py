@@ -5,7 +5,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from backfill_support import TEST_SYMBOL, session_bounds
+from backfill_support import TEST_SYMBOL, session_bounds, windows_for
 from contracts.alerts import AlertKind
 from contracts.bar_store import ContractKey
 from contracts.reference import ReferenceData
@@ -49,7 +49,9 @@ def test_a_day_before_its_close_is_written_but_never_marked_final(
     client = FakeBridgeClient()
     observer = FetchObserver(DayFetcher(client, clock, sleep, RetryConfig()), 3)
     reporter = AlertReporter(AlertPublisher(bus), clock)
-    backfill = DayBackfill(observer, StoreClient(bus, reference.registry), reporter.alerts, reference, clock)
+    backfill = DayBackfill(
+        observer, StoreClient(bus, reference.registry), reporter.alerts, windows_for(reference), clock
+    )
     runs = DailyRuns(backfill, reporter, observer)
     end = session_bounds(reference, DAY)[1]
     due = RunDue(

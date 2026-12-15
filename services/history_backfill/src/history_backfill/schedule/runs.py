@@ -55,11 +55,17 @@ class FetchObserver:
         return outcome.tries >= self.tries and (not outcome.complete or not outcome.connected)
 
     async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
-        self.last = await self.fetcher.fetch(symbol, expiry, start, end)
+        return await self._record(await self.fetcher.fetch(symbol, expiry, start, end))
+
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self._record(await self.fetcher.fetch_range(symbol, expiry, start, end))
+
+    async def _record(self, result: FetchResult) -> FetchResult:
+        self.last = result
         if self.bridge_unreachable:
             self.failures += 1
-        self.streak = 0 if _is_good_answer(self.last.outcome) else self.streak + 1
-        return self.last
+        self.streak = 0 if _is_good_answer(result.outcome) else self.streak + 1
+        return result
 
 
 class DailyRuns:

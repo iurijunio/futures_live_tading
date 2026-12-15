@@ -22,6 +22,8 @@ second_delay_hours = 15
 [load]
 # The initial load stops after this many bridge requests in a row fail, and alerts bridge_unreachable.
 max_bridge_failures = 3
+# Calendar months asked in one history request; the bars are split into trade dates locally.
+request_months = 1
 
 # One earliest trade date per symbol, e.g. SYMBOL = 2020-01-01.
 [load.earliest]

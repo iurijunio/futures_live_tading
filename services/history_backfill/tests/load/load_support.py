@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, MutableMapping, Sequence
 from datetime import date, timedelta
 
-from backfill_support import NS_PER_MINUTE, bar, status_day, status_result, write_result
+from backfill_support import NS_PER_MINUTE, bar, session_bounds, status_day, status_result, write_result
 from contracts.bar_store import (
     SCHEMA_VERSION,
     ContractKey,
@@ -19,6 +19,7 @@ from contracts.bar_store import (
 )
 from contracts.bars import BarMessage
 from contracts.reference import ReferenceData
+from domain.bar_quality import bar_datetime
 from domain.bar_status import DayStatus
 from domain.calendar import expected_minutes
 from domain.expiry import Contract
@@ -48,6 +49,7 @@ class LoadBus:
         self.final_errors = final_errors
         self.status_requests: list[StatusReport] = []
         self.writes: list[WriteBars] = []
+        self.bars_since_mark: dict[tuple[str, str], int] = {}
         self.finals: list[MarkFinal] = []
         self.published: list[tuple[str, bytes]] = []
 
@@ -57,6 +59,8 @@ class LoadBus:
             return self._status(message)
         if isinstance(message, WriteBars):
             self.writes.append(message)
+            pair = (message.contract.symbol, message.contract.expiry)
+            self.bars_since_mark[pair] = self.bars_since_mark.get(pair, 0) + len(message.bars)
             return encode_message(write_result(inserted=len(message.bars)), self.registry)
         if isinstance(message, MarkFinal):
             return self._final(message)
@@ -83,7 +87,9 @@ class LoadBus:
         if day in self.final_errors:
             error = StoreError(SCHEMA_VERSION, StoreErrorCode.STORAGE_FAILURE, "disk full")
             return encode_message(error, self.registry)
-        status = DayStatus.FINAL_NO_DATA if day in self.empty_days else DayStatus.FINAL
+        pair = (message.contract.symbol, message.contract.expiry)
+        bars = self.bars_since_mark.pop(pair, 0)  # the day's bars are written just before its mark
+        status = DayStatus.FINAL if bars and day not in self.empty_days else DayStatus.FINAL_NO_DATA
         self._record_status(message.contract, day, status)
         return encode_message(MarkFinalResult(SCHEMA_VERSION, status), self.registry)
 
@@ -109,6 +115,9 @@ class LoadFetcher:
         self.empty_starts = empty_starts
         self.calls: list[tuple[str, str, int, int]] = []
 
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self.fetch(symbol, expiry, start, end)
+
     async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
         self.calls.append((symbol, expiry, start, end))
         if start in self.empty_starts:
@@ -130,9 +139,58 @@ def days_with_status(
     instrument = reference.registry.get(contract.symbol)
     schedule = reference.calendar_groups[instrument.calendar_group]
     days: list[StatusDay] = []
-    day = contract.first_minute.date()
+    day = contract.active_from.date()
     while day <= contract.last_minute.date():
         if expected_minutes(day, schedule):
             days.append(status_day(day, status_for(day)))
         day += timedelta(days=1)
     return tuple(days)
+
+
+def sessions_between(reference: ReferenceData, symbol: str, start: int, end: int) -> list[date]:
+    """Trade dates whose session overlaps the range `start`..`end` (nanoseconds)."""
+    schedule = reference.calendar_groups[reference.registry.get(symbol).calendar_group]
+    day = bar_datetime(start).date() - timedelta(days=1)
+    last = bar_datetime(end).date()
+    days: list[date] = []
+    while day <= last:
+        if expected_minutes(day, schedule):
+            session_start, session_end = session_bounds(reference, day, symbol)
+            if session_start < end and session_end > start:
+                days.append(day)
+        day += timedelta(days=1)
+    return days
+
+
+class SessionFetcher:
+    """Answers each request with bars for the sessions in it where `has_bars(expiry, day)` allows.
+
+    A range request covers many days, so an answer is per session, not per request.
+    """
+
+    def __init__(
+        self,
+        reference: ReferenceData,
+        has_bars: Callable[[str, date], bool] = lambda expiry, day: True,
+        bars_per_session: int = 3,
+    ) -> None:
+        self.reference = reference
+        self.has_bars = has_bars
+        self.bars_per_session = bars_per_session
+        self.calls: list[tuple[str, str, int, int]] = []
+
+    async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        self.calls.append((symbol, expiry, start, end))
+        bars: list[BarMessage] = []
+        for day in sessions_between(self.reference, symbol, start, end):
+            if not self.has_bars(expiry, day):
+                continue
+            session_start, _ = session_bounds(self.reference, day, symbol)
+            bars.extend(
+                bar(session_start + index * NS_PER_MINUTE, symbol=symbol, expiry=expiry)
+                for index in range(self.bars_per_session)
+            )
+        return FetchResult(tuple(bars), FetchOutcome(True, True, True, 1, end + 30 * NS_PER_MINUTE))
+
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self.fetch(symbol, expiry, start, end)

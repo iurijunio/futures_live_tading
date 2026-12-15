@@ -47,14 +47,8 @@ def with_final(request: DayStatusInput, session: MinuteRange, future: bool = Fal
 
 
 def _life_calendar_cases(day_cases: tuple, session: MinuteRange) -> tuple[PriorityCase, ...]:
-    base = named(day_cases, "no_data")
     unknown = named(day_cases, "unknown_calendar")
     unknown_session = expected_minutes(unknown.day, unknown.schedule)[0]
-    both_life = replace(
-        base.contract,
-        first_minute=session.end,
-        last_minute=session.start - MINUTE,
-    )
     expired = replace(unknown.contract, last_minute=unknown_session.start - MINUTE)
     unverified = replace(
         unknown.contract,
@@ -62,12 +56,6 @@ def _life_calendar_cases(day_cases: tuple, session: MinuteRange) -> tuple[Priori
         last_day_verified=False,
     )
     return (
-        PriorityCase(
-            "not_listed over expired",
-            replace(base, contract=both_life),
-            statuses(MinuteStatus.MISSING, start=session.start),
-            DayStatus.NOT_LISTED,
-        ),
         PriorityCase(
             "expired over unknown_calendar",
             replace(unknown, contract=expired),

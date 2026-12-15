@@ -342,6 +342,26 @@
         "history-backfill-load-stop"
       ],
       "status": "open"
+    },
+    {
+      "id": "f7dd0e",
+      "kind": "suggest",
+      "text": "The reviewer brief says skills are in `.flow/skills/<name>.md`, but `architecture-review` exists only in `.pi/skills/architecture-review/SKILL.md`; have the installer put it where the brief points.",
+      "count": 1,
+      "runs": [
+        "history-backfill-contract-life"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "4ea620",
+      "kind": "suggest",
+      "text": "Add a load test that asserts the number of bridge requests per contract, so cost regressions fail in CI.",
+      "count": 1,
+      "runs": [
+        "history-backfill-contract-life"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

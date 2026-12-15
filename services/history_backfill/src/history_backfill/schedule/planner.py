@@ -5,18 +5,16 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 
-from contracts.reference import ReferenceData
 from domain.bar_quality import bar_datetime
 from domain.bars import to_ns
 from domain.calendar import session_close
-from domain.expiry import Contract, ExpiryCalendar, generate_contracts
-from domain.registry import Instrument
+from domain.expiry import Contract, generate_contracts
 
 from history_backfill.config import ScheduleConfig
+from history_backfill.windows import ContractWindow
 
-CONTRACT_YEARS_BACK = 2
-CONTRACT_YEARS_FORWARD = 1
 LOOKAHEAD_DAYS = 8  # a full week, so a weekend does not hide the next session
+LISTING_YEARS_AHEAD = 2  # years past the day in which a contract can still be listed or trade
 
 
 class RunKind(StrEnum):
@@ -36,8 +34,9 @@ class RunDue:
 class DailyPlanner:
     """Turns each group's session close and the configured delays into due runs."""
 
-    def __init__(self, reference: ReferenceData, config: ScheduleConfig) -> None:
-        self.reference = reference
+    def __init__(self, windows: ContractWindow, config: ScheduleConfig) -> None:
+        self.windows = windows
+        self.reference = windows.reference
         self.config = config
 
     def next_due(self, after: int) -> tuple[RunDue, ...]:
@@ -83,16 +82,26 @@ class DailyPlanner:
         holidays = self.reference.holidays[group]
         if session_close(day, schedule, holidays) is None:
             return ()
-        calendar = ExpiryCalendar(schedule, holidays)
         contracts: list[Contract] = []
         for symbol in self.reference.registry.symbols():
-            instrument = self.reference.registry.get(symbol)
-            if instrument.calendar_group == group:
-                contracts.extend(self._alive(instrument, calendar, day))
+            if self.reference.registry.get(symbol).calendar_group == group:
+                contracts.extend(self._alive(symbol, day))
         return tuple(sorted(contracts, key=lambda item: item.expiry))
 
-    def _alive(self, instrument: Instrument, calendar: ExpiryCalendar, day: date) -> Iterator[Contract]:
-        first = day.year - CONTRACT_YEARS_BACK
-        for contract in generate_contracts(instrument, calendar, first, day.year + CONTRACT_YEARS_FORWARD):
-            if contract.first_minute.date() <= day <= contract.last_minute.date():
+    def _alive(self, symbol: str, day: date) -> Iterator[Contract]:
+        """Listed contracts not expired on the day, plus the nearest one not listed yet.
+
+        The next contract can trade before the registry lists it (its previous expiry has not
+        passed), so it is updated too; the source answers for it, and an unknown answer is final.
+        """
+        instrument = self.reference.registry.get(symbol)
+        calendar = self.windows.calendar(symbol)
+        contracts = generate_contracts(instrument, calendar, day.year - 1, day.year + LISTING_YEARS_AHEAD)
+        upcoming: list[Contract] = []
+        for contract in contracts:
+            if contract.active_from.date() <= day <= contract.last_minute.date():
                 yield contract
+            elif contract.active_from.date() > day:
+                upcoming.append(contract)
+        if upcoming:
+            yield min(upcoming, key=lambda item: item.active_from)

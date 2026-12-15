@@ -5,21 +5,24 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from backfill_support import client_config, status_day, status_result
+from backfill_support import client_config, status_day, status_result, windows_for
 from bridge_client import BridgeClient, FakeBridge, FakeConfig
 from contracts.bar_store import (
     SCHEMA_VERSION,
     MarkFinal,
     MarkFinalResult,
+    MinuteStatusRange,
     StatusDay,
     StatusReport,
     encode_message,
 )
+from contracts.bar_store import MinuteRange as StoredRange
 from contracts.bridge import HistoryRequest
 from contracts.reference import ReferenceData
 from domain.bar_quality import bar_datetime
-from domain.bar_status import DayFacts, DayStatus, DayStatusInput, FinalMark, build_day_report
+from domain.bar_status import DayFacts, DayStatus, DayStatusInput, FinalMark, MinuteStatus, build_day_report
 from domain.bar_status.minute_status import MINUTE
+from domain.bars import to_ns
 from domain.calendar import HolidayTable, MinuteRange, WeeklySchedule, expected_minutes
 from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.config import RetryConfig
@@ -59,7 +62,7 @@ def trading_days(reference: ReferenceData, contract: Contract) -> tuple[date, ..
     return trading_days_between(
         reference,
         contract.symbol,
-        contract.first_minute.date(),
+        windows_for(reference).history_start(contract),
         contract.last_minute.date(),
     )
 
@@ -114,7 +117,26 @@ class DomainLoadBus(LoadBus):
                 facts=facts,
             )
         )
-        return status_day(day, report.status, kind=report.kind, reason=report.reason)
+        minutes = (
+            [
+                MinuteStatusRange(
+                    status=MinuteStatus.BAR,
+                    ranges=[
+                        StoredRange(start=to_ns(item.start), end=to_ns(item.end)) for item in facts.stored
+                    ],
+                )
+            ]
+            if facts.stored
+            else []
+        )
+        return status_day(
+            day,
+            report.status,
+            kind=report.kind,
+            reason=report.reason,
+            minutes=minutes,
+            final=facts.final is not None,
+        )
 
     def _mark(self, contract: Contract, day: date) -> FinalMark | None:
         if (contract.symbol, contract.expiry, day) not in self.marked:
@@ -157,10 +179,10 @@ def run_domain_load(
         try:
             observer = FetchObserver(DayFetcher(client, clock, asyncio.sleep, RETRY), RETRY.tries)
             alerts = AlertPublisher(bus)
-            backfill = DayBackfill(observer, store, alerts, reference, clock)
-            planner = LoadPlanner(store, reference, earliest, clock)
+            backfill = DayBackfill(observer, store, alerts, windows_for(reference), clock)
+            planner = LoadPlanner(store, windows_for(reference), earliest, clock, 1)
             watch = BridgeWatch(observer, AlertReporter(alerts, clock), BRIDGE_FAILURE_LIMIT)
-            await InitialLoad(planner, backfill, watch).run()
+            await InitialLoad(planner, backfill, observer, watch).run()
         finally:
             await client.close()
             await bridge.stop()

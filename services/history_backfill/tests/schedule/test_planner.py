@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from pathlib import Path
 
+from backfill_support import windows_for
 from contracts.reference import ReferenceData
 from daily_support import make_shared_close_market
 from domain.bars import to_ns
@@ -20,7 +21,7 @@ def close_at(reference: ReferenceData, group: str, day: date, delay: timedelta) 
 
 
 def next_four(reference: ReferenceData, after: int) -> tuple[RunDue, ...]:
-    planner = DailyPlanner(reference, SCHEDULE)
+    planner = DailyPlanner(windows_for(reference), SCHEDULE)
     result: list[RunDue] = []
     for _ in range(4):
         batch = planner.next_due(after)
@@ -52,19 +53,21 @@ def test_due_times_follow_each_group_close(daily_reference: ReferenceData) -> No
     assert [item.at for item in dues] == sorted(item.at for item in dues)
 
 
-def test_only_contracts_alive_that_day_are_selected(daily_reference: ReferenceData) -> None:
+def test_listed_contract_and_the_next_one_are_selected(daily_reference: ReferenceData) -> None:
     dues = next_four(daily_reference, previous_second(daily_reference))
 
     for due in dues:
-        assert [(item.symbol, item.expiry) for item in due.contracts] == [
-            ("TSTA" if due.group == "equity_index" else "TSTB", "2026-04")
-        ]
+        expected = {
+            "equity_index": [("TSTA", "2026-04"), ("TSTA", "2026-07")],
+            "metals": [("TSTB", "2026-04"), ("TSTB", "2027-03")],
+        }[due.group]
+        assert [(item.symbol, item.expiry) for item in due.contracts] == expected
 
 
 def test_groups_sharing_a_close_both_get_a_run(tmp_path: Path) -> None:
     reference = make_shared_close_market(tmp_path / "market")
 
-    dues = DailyPlanner(reference, SCHEDULE).next_due(previous_second(reference))
+    dues = DailyPlanner(windows_for(reference), SCHEDULE).next_due(previous_second(reference))
 
     assert len(dues) == BOTH_GROUPS
     assert {item.group for item in dues} == {"equity_index", "metals"}
@@ -77,7 +80,7 @@ def test_groups_sharing_a_close_both_get_a_run(tmp_path: Path) -> None:
 
 def test_no_run_is_due_before_a_session_closes(daily_reference: ReferenceData) -> None:
     before_close = close_at(daily_reference, "equity_index", DAY, -timedelta(minutes=1))
-    planner = DailyPlanner(daily_reference, SCHEDULE)
+    planner = DailyPlanner(windows_for(daily_reference), SCHEDULE)
 
     batch = planner.next_due(before_close)
     earlier = planner.next_due(before_close - timedelta(minutes=10).total_seconds() * 1_000_000_000)
@@ -86,3 +89,15 @@ def test_no_run_is_due_before_a_session_closes(daily_reference: ReferenceData) -
     assert batch[0].kind is RunKind.AFTER_CLOSE and batch[0].trade_date == DAY
     assert batch[0].at == close_at(daily_reference, "equity_index", DAY, SCHEDULE.after_close_delay)
     assert earlier[0].at > before_close
+
+
+def test_a_day_outside_the_expiry_month_updates_the_contract_that_is_trading(
+    daily_reference: ReferenceData,
+) -> None:
+    feb_day = date(2026, 2, 10)
+    after = close_at(daily_reference, "equity_index", feb_day, -timedelta(minutes=1))
+
+    due = DailyPlanner(windows_for(daily_reference), SCHEDULE).next_due(after)[0]
+
+    assert due.trade_date == feb_day
+    assert ("TSTA", "2026-04") in {(item.symbol, item.expiry) for item in due.contracts}

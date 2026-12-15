@@ -235,7 +235,7 @@ def _assert_statuses(days: dict[str, Any]) -> None:
             date(2026, 4, 20),
         )
     ] == [
-        DayStatus.NOT_LISTED,
+        DayStatus.NO_DATA,
         DayStatus.NO_DATA,
         DayStatus.CLOSED,
         DayStatus.NO_DATA,

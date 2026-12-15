@@ -14,6 +14,7 @@ from backfill_support import (
     bar,
     decode_requests,
     session_bounds,
+    windows_for,
     write_result,
 )
 from contracts.alerts import AlertKind, decode_alert
@@ -64,6 +65,9 @@ class ScriptedFetcher:
         self.result = result
         self.calls: list[tuple[str, str, int, int]] = []
 
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self.fetch(symbol, expiry, start, end)
+
     async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
         self.calls.append((symbol, expiry, start, end))
         return self.result
@@ -103,7 +107,7 @@ def run_day(
         fetcher,
         StoreClient(bus, reference.registry),
         AlertPublisher(bus),
-        reference,
+        windows_for(reference),
         lambda: clock,
     )
     return asyncio.run(service.run(contract_for(reference), options.day, force=options.force))
@@ -323,7 +327,7 @@ def test_failed_alert_publish_keeps_the_store_error(
         fetcher,
         StoreClient(bus, reference.registry),
         AlertPublisher(FailingPublisher()),
-        reference,
+        windows_for(reference),
         lambda: FIXED_NS,
     )
 

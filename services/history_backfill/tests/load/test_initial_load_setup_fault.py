@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from backfill_support import TEST_SYMBOL
+from backfill_support import TEST_SYMBOL, windows_for
 from contracts.alerts import AlertKind, decode_alert
 from contracts.reference import ReferenceData
 from daily_support import make_daily_market
@@ -36,6 +36,9 @@ class AnswerFetcher:
     def __init__(self, answer: Callable[[str, str], FetchOutcome]) -> None:
         self.answer = answer
         self.calls: list[tuple[str, str]] = []
+
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self.fetch(symbol, expiry, start, end)
 
     async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
         self.calls.append((symbol, expiry))
@@ -76,10 +79,10 @@ def _run(
         return TRADING_NOW_NS
 
     observer = FetchObserver(fetcher, TRIES)
-    backfill = DayBackfill(observer, store, alerts, reference, clock)
-    planner = LoadPlanner(store, reference, earliest, clock)
+    backfill = DayBackfill(observer, store, alerts, windows_for(reference), clock)
+    planner = LoadPlanner(store, windows_for(reference), earliest, clock, 1)
     watch = BridgeWatch(observer, AlertReporter(alerts, clock), LIMIT)
-    return asyncio.run(InitialLoad(planner, backfill, watch).run())
+    return asyncio.run(InitialLoad(planner, backfill, observer, watch).run())
 
 
 def _alert_kinds(bus: LoadBus) -> list[tuple[AlertKind, str | None, str | None]]:
@@ -135,8 +138,10 @@ def test_an_expired_contract_with_stored_bars_that_answers_unknown_does_not_stop
     stored: dict[str, date] = {}
     for contract in contracts:
         if contract.expiry in ("2026-04", "2026-01"):
-            days = trading_days(load_reference, contract)
-            stored[contract.expiry] = days[len(days) // 2]
+            listed = [
+                day for day in trading_days(load_reference, contract) if day >= contract.active_from.date()
+            ]
+            stored[contract.expiry] = listed[len(listed) // 2]
 
     def rule(contract: Contract, day: date) -> DayStatus:
         return DayStatus.FINAL if day == stored.get(contract.expiry) else DayStatus.NO_DATA

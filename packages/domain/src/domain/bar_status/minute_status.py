@@ -18,7 +18,6 @@ MINUTE = timedelta(minutes=1)
 
 class MinuteStatus(StrEnum):
     BAR = "bar"
-    NOT_LISTED = "not_listed"
     EXPIRED = "expired"
     UNKNOWN_CALENDAR = "unknown_calendar"
     UNVERIFIED_CALENDAR = "unverified_calendar"
@@ -69,8 +68,6 @@ def minute_status_ranges(request: MinuteStatusInput) -> tuple[StatusRange, ...]:
     _add(found, MinuteStatus.BAR, bars)
     remaining = subtract_ranges(remaining, bars)
 
-    not_listed, remaining = split_ranges(remaining, request.contract.first_minute)
-    _add(found, MinuteStatus.NOT_LISTED, not_listed)
     remaining, expired = split_ranges(remaining, request.contract.last_minute + MINUTE)
     _add(found, MinuteStatus.EXPIRED, expired)
 

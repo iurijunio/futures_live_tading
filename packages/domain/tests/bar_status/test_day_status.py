@@ -78,18 +78,10 @@ def test_market_wide_gap_day_has_no_missing_minutes(day_cases: tuple) -> None:
 
 def test_day_priority_puts_calendar_before_holes(day_cases: tuple) -> None:
     by_name = {case.name: case.request for case in day_cases}
-    unknown = by_name["unknown_calendar"]
     closed = by_name["closed"]
     progress = by_name["in_progress"]
     no_data = by_name["no_data"]
 
-    unknown_listed = replace(
-        unknown,
-        contract=replace(
-            unknown.contract,
-            first_minute=unknown.as_of,
-        ),
-    )
     closed_in_progress = replace(closed, as_of=closed.as_of - MINUTE)
     partial_in_progress = replace(
         no_data,
@@ -97,7 +89,6 @@ def test_day_priority_puts_calendar_before_holes(day_cases: tuple) -> None:
         facts=replace(no_data.facts, irregular_reason="market_wide_gap"),
     )
 
-    assert build_day_report(unknown_listed).status is DayStatus.NOT_LISTED
     assert build_day_report(closed_in_progress).status is DayStatus.CLOSED
     assert build_day_report(partial_in_progress).status is DayStatus.IN_PROGRESS
 
@@ -112,8 +103,6 @@ def test_no_holes_are_claimed_on_unknown_or_unverified_days(day_cases: tuple) ->
 
 def test_contract_life_uses_the_whole_day(day_cases: tuple, session: MinuteRange) -> None:
     base = next(item for item in day_cases if item.name == "complete").request
-    before = replace(base.contract, first_minute=session.end)
     after = replace(base.contract, last_minute=session.start - MINUTE)
 
-    assert build_day_report(replace(base, contract=before)).status is DayStatus.NOT_LISTED
     assert build_day_report(replace(base, contract=after)).status is DayStatus.EXPIRED

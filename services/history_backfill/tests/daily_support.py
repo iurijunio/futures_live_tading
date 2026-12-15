@@ -229,8 +229,14 @@ class DailyBus:
         return encode_message(MarkFinalResult(1, DayStatus.FINAL), self.registry)
 
 
+TEST_FLOORS = (("TSTA", "2026-01-01"), ("TSTB", "2026-01-01"), ("ZZZZ", "2026-01-01"))
+
+
 def config_text(path: Path, earliest: tuple[tuple[str, str], ...] = ()) -> Path:
-    floors = "".join(f"{symbol} = {date}\n" for symbol, date in earliest)
+    """Test floors keep the initial load to the 2026 contracts unless a test gives its own."""
+    merged = dict(TEST_FLOORS)
+    merged.update(dict(earliest))
+    floors = "".join(f"{symbol} = {date}\n" for symbol, date in merged.items())
     path.write_text(
         """schema_version = 1
 
@@ -254,6 +260,7 @@ second_delay_hours = 15
 
 [load]
 max_bridge_failures = 3
+request_months = 1
 
 [load.earliest]
 """

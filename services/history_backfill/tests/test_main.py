@@ -44,6 +44,18 @@ def daily_market(tmp_path: Path) -> tuple[Path, ReferenceData]:
     return tmp_path / "market", make_daily_market(tmp_path / "market")
 
 
+ACTIVE = "2026-04"
+
+
+def active_finals(bus: DailyBus) -> list[Any]:
+    """Final marks of the listed contract; the next contract is updated too, from the daily run."""
+    return [item for item in bus.finals if item.contract.expiry == ACTIVE]
+
+
+def active_calls(bridge: FakeBridgeClient) -> list[tuple[str, str, int, int]]:
+    return [call for call in bridge.calls if call[1] == ACTIVE]
+
+
 def close_at(reference: ReferenceData, group: str, delay: timedelta) -> int:
     close = session_close(DAY, reference.calendar_groups[group], reference.holidays[group])
     assert close is not None
@@ -92,20 +104,20 @@ def test_two_groups_run_after_their_own_close(
     result = run(
         config_path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= GROUPS),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= GROUPS),
     )
 
     assert result == 0
-    assert [(item.contract.symbol, item.trade_date) for item in bus.finals] == [
+    assert [(item.contract.symbol, item.trade_date) for item in active_finals(bus)] == [
         ("TSTB", DAY.isoformat()),
         ("TSTA", DAY.isoformat()),
     ]
-    assert [call[:2] for call in bridge.calls] == [
+    assert [call[:2] for call in active_calls(bridge)] == [
         ("TSTB", "2026-04"),
         ("TSTA", "2026-04"),
     ]
     assert sleep.calls[0] == pytest.approx(1.0)
-    assert [item.fetch_record.fetched_at for item in bus.finals] == [
+    assert [item.fetch_record.fetched_at for item in active_finals(bus)] == [
         close_at(reference, "metals", timedelta(minutes=30)),
         close_at(reference, "equity_index", timedelta(minutes=30)),
     ]
@@ -122,11 +134,11 @@ def test_groups_sharing_a_close_both_run_at_that_close(tmp_path: Path, config_pa
     result = run(
         config_path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= GROUPS),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= GROUPS),
     )
 
     assert result == 0
-    assert [(item.contract.symbol, item.trade_date) for item in bus.finals] == [
+    assert [(item.contract.symbol, item.trade_date) for item in active_finals(bus)] == [
         ("TSTA", DAY.isoformat()),
         ("TSTB", DAY.isoformat()),
     ]
@@ -144,13 +156,13 @@ def test_tied_dues_retry_a_down_bridge_only_at_the_next_due(tmp_path: Path, conf
     result = run(
         config_path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= GROUPS),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= GROUPS),
     )
 
     assert result == 0
     assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
-    assert [item[0] for item in bridge.calls] == ["TSTA"] * 4 + ["TSTB"]
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * 2
+    assert [item[0] for item in active_calls(bridge)] == ["TSTA"] * 4 + ["TSTB"]
+    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()] * 2
     assert sleep.calls == pytest.approx([1.0, 0.5, 1.0, next_due_gap(reference) - 1.5], abs=0.01)
 
 
@@ -169,13 +181,17 @@ def test_initial_load_then_second_run_corrects_a_changed_bar(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, busy, clock, sleep, lambda: len(busy.finals) >= LOAD_AND_RUNS),
+        dependencies(bridge, busy, clock, sleep, lambda: len(active_finals(busy)) >= LOAD_AND_RUNS),
     )
 
     assert result == 0
-    assert [item.trade_date for item in busy.finals] == [DAY.isoformat()] * LOAD_AND_RUNS
-    assert [item.bars[0].close for item in busy.writes] == [1_000_000, 1_000_000, 2_000_000]
-    assert len(bridge.calls) == LOAD_AND_RUNS
+    assert [item.trade_date for item in active_finals(busy)] == [DAY.isoformat()] * LOAD_AND_RUNS
+    assert [item.bars[0].close for item in busy.writes if item.contract.expiry == ACTIVE] == [
+        1_000_000,
+        1_000_000,
+        2_000_000,
+    ]
+    assert len(active_calls(bridge)) == LOAD_AND_RUNS
 
 
 def test_day_not_final_is_alerted_after_the_second_run(
@@ -202,8 +218,8 @@ def test_day_not_final_is_alerted_after_the_second_run(
     assert result == 0
     assert alerts(bus, AlertKind.DAY_NOT_FINAL)
     assert alerts(bus, AlertKind.STORE_ERROR)
-    assert len(bus.finals) == 1
-    assert len(bridge.calls) == RUNS
+    assert len(active_finals(bus)) == 1
+    assert len(active_calls(bridge)) == RUNS
 
 
 def test_failed_startup_connects_are_retried_before_the_next_run(
@@ -221,14 +237,14 @@ def test_failed_startup_connects_are_retried_before_the_next_run(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= RUNS),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= RUNS),
     )
 
     assert result == 0
     assert bridge.connect_calls >= RUNS and bus.connect_calls >= RUNS
     assert alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
     assert alerts(bus, AlertKind.STORE_UNREACHABLE)
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()] * RUNS
+    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()] * RUNS
 
 
 def test_bridge_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
@@ -247,13 +263,13 @@ def test_bridge_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= 1),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
     )
 
     assert result == 0
     assert len(alerts(bus, AlertKind.BRIDGE_UNREACHABLE)) == 1
-    assert bridge.calls[3] == bridge.calls[0]
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
+    assert active_calls(bridge)[3] == active_calls(bridge)[0]
+    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
     assert sleep.calls == pytest.approx([1.0, 0.5, 1.0, next_due_gap(reference) - 1.5], abs=0.01)
     alert_lines = [
         item
@@ -279,13 +295,13 @@ def test_nats_unreachable_alerts_once_and_the_next_due_fetches_the_same_day(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= 1),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
     )
 
     assert result == 0
     assert len(alerts(bus, AlertKind.STORE_UNREACHABLE)) == 1
-    assert bridge.calls[1] == bridge.calls[0]
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
+    assert active_calls(bridge)[1] == active_calls(bridge)[0]
+    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]
     assert sleep.calls == pytest.approx([1.0, next_due_gap(reference)], abs=0.01)
     alert_lines = [
         item
@@ -325,8 +341,9 @@ def test_a_stalled_initial_load_alerts_once_and_the_daily_run_still_goes_on(
     path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
     clock = StepClock(close_at(reference, "equity_index", timedelta(minutes=30)))
     sleep = SleepRecorder(clock)
-    bridge = FakeBridgeClient(fail_attempts=3 * 3)  # three pending days, three tries each
-    pending = (DAY, date(2026, 4, 2), date(2026, 4, 6))  # ascending, as the store pages them
+    bridge = FakeBridgeClient(fail_attempts=3 * 3)  # three pending month ranges, three tries each
+    # One pending day in each of three months: each month is one range request of the initial load.
+    pending = (date(2026, 2, 2), date(2026, 3, 2), DAY)  # ascending, as the store pages them
     options = BusOptions(
         status_days={(TEST_SYMBOL, TEST_EXPIRY): tuple(status_day(day, DayStatus.NO_DATA) for day in pending)}
     )
@@ -335,11 +352,11 @@ def test_a_stalled_initial_load_alerts_once_and_the_daily_run_still_goes_on(
     result = run(
         path,
         market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(bus.finals) >= 1),
+        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
     )
 
     assert result == 0
     stalls = alerts(bus, AlertKind.BRIDGE_UNREACHABLE)
     assert len(stalls) == 1
-    assert stalls[0][1].trade_date == DAY.isoformat()
-    assert [item.trade_date for item in bus.finals] == [DAY.isoformat()]
+    assert stalls[0][1].trade_date == date(2026, 2, 2).isoformat()
+    assert [item.trade_date for item in active_finals(bus)] == [DAY.isoformat()]

@@ -458,6 +458,16 @@
         "history-backfill-load-stop"
       ],
       "status": "open"
+    },
+    {
+      "id": "570614",
+      "kind": "suggest",
+      "text": "Batch the writes and marks per range in `bar_store` (one write and one mark batch per month instead of per day). That would cut the store requests about 20-fold; it is a `contracts` and `bar_store` change, so it needs the owner's go-ahead.",
+      "count": 1,
+      "runs": [
+        "history-backfill-contract-life"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

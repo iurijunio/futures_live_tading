@@ -60,8 +60,8 @@ Run 2
   into batches, write with a `FetchRecord`, apply the final rules of the spec, map `StoreError`
   codes to log lines and alerts (`final_day_guard` gets its own alert; no `force` unless passed).
 - `src/history_backfill/load/` - `LoadPlanner`: contracts from `generate_contracts`, newest first per
-  symbol, days newest first; reads `bar_store.status` to skip final, `closed`, `not_listed`,
-  `expired` and `in_progress` days; applies the earliest date and the "whole contract empty" stop.
+  symbol, days newest first; reads `bar_store.status` to skip final, `closed`, `expired`
+  and `in_progress` days; applies the earliest date and the "whole contract empty" stop.
 
 Run 3
 - `src/history_backfill/schedule/` - `DailyPlanner`: for each calendar group, the next close from

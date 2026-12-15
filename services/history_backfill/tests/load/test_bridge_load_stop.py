@@ -14,6 +14,7 @@ from backfill_support import (
     make_market,
     reference_from,
     session_bounds,
+    windows_for,
 )
 from bridge_client import BridgeClient, FakeBridge, FakeConfig
 from contracts.bar_store import StatusDay
@@ -107,10 +108,10 @@ def _run_load(
         try:
             fetcher = DayFetcher(client, _clock, asyncio.sleep, RETRY)
             observer = FetchObserver(fetcher, RETRY.tries)
-            backfill = DayBackfill(observer, store, AlertPublisher(bus), reference, _clock)
-            planner = LoadPlanner(store, reference, {}, _clock)
+            backfill = DayBackfill(observer, store, AlertPublisher(bus), windows_for(reference), _clock)
+            planner = LoadPlanner(store, windows_for(reference), {}, _clock, 1)
             watch = BridgeWatch(observer, AlertReporter(AlertPublisher(bus), _clock), 3)
-            await InitialLoad(planner, backfill, watch).run()
+            await InitialLoad(planner, backfill, observer, watch).run()
         finally:
             await client.close()
             await bridge.stop()
@@ -148,12 +149,12 @@ def test_unknown_contract_stops_the_load_and_is_not_asked_again(tmp_path: Path) 
 
     requested = _requested_expiries(bridge)
     assert set(requested) == {KNOWN_EXPIRY, UNKNOWN_EXPIRY}
-    assert requested.count(UNKNOWN_EXPIRY) == len(unknown_days)
+    assert requested.count(UNKNOWN_EXPIRY) == 1  # one range request; the unknown answer ends the contract
     assert OLDER_EXPIRY not in requested
-    assert requested.count(KNOWN_EXPIRY) == len(PENDING)
-    assert sorted(item.trade_date for item in bus.finals if item.contract.expiry == UNKNOWN_EXPIRY) == sorted(
-        day.isoformat() for day in unknown_days
-    )
+    assert requested.count(KNOWN_EXPIRY) == 1  # the pending days share one month range
+    unknown_finals = [item.trade_date for item in bus.finals if item.contract.expiry == UNKNOWN_EXPIRY]
+    assert unknown_finals
+    assert set(unknown_finals) <= {day.isoformat() for day in unknown_days}
 
 
 def test_history_with_no_bars_from_a_later_year_stops_the_load(tmp_path: Path) -> None:
@@ -173,4 +174,5 @@ def test_history_with_no_bars_from_a_later_year_stops_the_load(tmp_path: Path) -
 
     requested = _requested_expiries(bridge)
     assert OLDER_EXPIRY not in requested
-    assert requested.count(UNKNOWN_EXPIRY) == len(empty_days) * RETRY.tries
+    # the walk asks one month range at a time until a whole expiry cycle has returned no bars
+    assert 0 < requested.count(UNKNOWN_EXPIRY) <= windows_for(reference).cycle_months(TEST_SYMBOL)

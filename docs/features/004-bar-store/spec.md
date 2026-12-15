@@ -136,7 +136,6 @@ Per minute:
 | Status | Meaning |
 |---|---|
 | `bar` | A stored bar exists. Its flags are separate. |
-| `not_listed` | Before the contract's first trading minute. |
 | `expired` | After the contract's last trading minute. |
 | `unknown_calendar` | The year is not declared complete in the calendar table. |
 | `unverified_calendar` | The contract's last trading day, when its expiry time was not checked against CME. |
@@ -149,7 +148,7 @@ Per minute:
 Per trading day:
 | Status | Meaning |
 |---|---|
-| `not_listed` / `expired` | The whole day is outside the contract's life. |
+| `expired` | The whole day is after the contract's last trading minute. |
 | `unknown_calendar` / `unverified_calendar` | As per minute. No holes are claimed. |
 | `closed` | `holiday_closed`: no session. |
 | `in_progress` | The session has not closed at the time passed in. |

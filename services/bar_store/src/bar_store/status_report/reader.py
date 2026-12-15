@@ -24,6 +24,7 @@ from domain.bar_status import (
     DayStatus,
     DayStatusInput,
     build_day_report,
+    final_is_active,
 )
 from domain.bars import to_ns
 from domain.calendar import MinuteRange as DomainMinuteRange
@@ -38,7 +39,10 @@ from bar_store.status_report.reading import ManifestReader, QueryData
 from bar_store.storage import BarStore, StorageError
 
 MAX_REPLY_BYTES = 1_000_000
-DETAILED_DAYS = frozenset({DayStatus.NO_DATA})
+# Days whose status can hide stored bars or a final mark behind the calendar are read in full.
+DETAILED_DAYS = frozenset(
+    {DayStatus.NO_DATA, DayStatus.UNKNOWN_CALENDAR, DayStatus.UNVERIFIED_CALENDAR, DayStatus.IN_PROGRESS}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +81,8 @@ class StatusReader:
         work = ReportContext(ctx, as_of, data, preliminary, frozenset(detailed), check)
         result: list[StatusDay] = []
         for day in days:
-            report = _report(work, day)
-            candidate = _status_day(ctx, report)
+            report, final = _report(work, day)
+            candidate = _status_day(ctx, report, final)
             if not _fits([*result, candidate], self.reference):
                 break
             result.append(candidate)
@@ -108,16 +112,18 @@ class StatusReader:
         return manifest
 
 
-def _report(work: ReportContext, day: date) -> DayReport:
+def _report(work: ReportContext, day: date) -> tuple[DayReport, bool]:
     ctx = work.contract
     if day not in work.detailed:
-        return work.preliminary[day]
+        return work.preliminary[day], False
     facts = day_facts.facts(work.data, ctx, day)
+    final = final_is_active(facts.final, facts.known_gaps, work.as_of, ctx.contract, day)
     report = build_day_report(_request(ctx, day, work.as_of, facts))
     reason = work.check.reason(day, work.as_of)
     if reason is None:
-        return report
-    return build_day_report(_request(ctx, day, work.as_of, replace(facts, irregular_reason=reason)))
+        return report, final
+    overridden = replace(facts, irregular_reason=reason)
+    return build_day_report(_request(ctx, day, work.as_of, overridden)), final
 
 
 def _request(
@@ -162,8 +168,9 @@ def _fits(days: list[StatusDay], reference: ReferenceData) -> bool:
     return len(encode_message(result, reference.registry)) <= MAX_REPLY_BYTES
 
 
-def _status_day(ctx: ContractContext, report: DayReport) -> StatusDay:
+def _status_day(ctx: ContractContext, report: DayReport, final: bool) -> StatusDay:
     return StatusDay(
+        final=final,
         trade_date=report.day.isoformat(),
         status=report.status,
         kind=report.kind,

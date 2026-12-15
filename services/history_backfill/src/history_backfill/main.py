@@ -21,6 +21,7 @@ from history_backfill.fetch import DayFetcher
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
 from history_backfill.schedule import AlertReporter, DailyPlanner, DailyRuns, FetchObserver
 from history_backfill.store import AlertPublisher, NatsBus, StoreClient
+from history_backfill.windows import ContractWindow
 
 MARKET_DIR = Path(__file__).resolve().parents[4] / "config" / "market"
 NS_PER_SECOND = 1_000_000_000
@@ -110,13 +111,14 @@ async def _serve(
         fetcher = DayFetcher(client, deps.clock, deps.sleep, config.retry)
         observer = FetchObserver(fetcher, config.retry.tries)
         store = StoreClient(bus, reference.registry)
-        backfill = DayBackfill(observer, store, reporter.alerts, reference, deps.clock)
+        windows = ContractWindow(reference)
+        backfill = DayBackfill(observer, store, reporter.alerts, windows, deps.clock)
         watch = BridgeWatch(observer, reporter, config.load.max_bridge_failures)
-        planner = LoadPlanner(store, reference, config.load.earliest, deps.clock)
-        load = InitialLoad(planner, backfill, watch)
+        planner = LoadPlanner(store, windows, config.load.earliest, deps.clock, config.load.request_months)
+        load = InitialLoad(planner, backfill, observer, watch)
         runs = DailyRuns(backfill, reporter, observer)
         runtime = Runtime(deps.clock, deps.sleep, prepare, reset, deps.stop)
-        await Service(load, DailyPlanner(reference, config.schedule), runs, runtime).run()
+        await Service(load, DailyPlanner(windows, config.schedule), runs, runtime).run()
     finally:
         await close_dependencies(client, bus)
 

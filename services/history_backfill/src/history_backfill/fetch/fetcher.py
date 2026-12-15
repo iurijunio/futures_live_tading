@@ -27,6 +27,11 @@ def _log_failure(symbol: str, expiry: str, attempt: int, error: BridgeClientErro
     return False  # a failed request means the connection cannot be counted as healthy
 
 
+def _settled_range(result: FetchResult, start: int, end: int) -> bool:
+    outcome = result.outcome
+    return outcome.unknown_contract or (outcome.complete and outcome.connected)
+
+
 def _is_short(bars: Sequence[BarMessage], start: int, end: int) -> bool:
     return bool(bars) and (bars[0].ts > start or bars[-1].ts + NS_PER_MINUTE < end)
 
@@ -47,6 +52,20 @@ class DayFetcher:
         self.retry = retry
 
     async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self._with_retries(symbol, expiry, start, end, self._settled_day)
+
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        """A wide request: a complete, connected reply is settled even when it holds no bars."""
+        return await self._with_retries(symbol, expiry, start, end, _settled_range)
+
+    async def _with_retries(
+        self,
+        symbol: str,
+        expiry: str,
+        start: int,
+        end: int,
+        settled: Callable[[FetchResult, int, int], bool],
+    ) -> FetchResult:
         result = FetchResult((), FetchOutcome(False, False, False, 0, self.clock()))
         wait = self.retry.first_wait
         for attempt in range(1, self.retry.tries + 1):
@@ -54,7 +73,7 @@ class DayFetcher:
                 await self.sleep(wait)
                 wait *= self.retry.factor
             result = await self._attempt(symbol, expiry, start, end, attempt)
-            if self._settled(result, start, end):
+            if settled(result, start, end):
                 return result
         return result
 
@@ -106,7 +125,7 @@ class DayFetcher:
             events.append(event)
 
     @staticmethod
-    def _settled(result: FetchResult, start: int, end: int) -> bool:
+    def _settled_day(result: FetchResult, start: int, end: int) -> bool:
         outcome = result.outcome
         if outcome.unknown_contract:
             return True  # a definite answer: retrying the same question cannot change it

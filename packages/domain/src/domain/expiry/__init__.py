@@ -6,6 +6,7 @@ from domain.expiry.rules import (
     UnknownExpiryRuleError,
     expiry_date,
     generate_contracts,
+    shift_month,
     third_friday,
     third_last_business_day,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "UnknownExpiryRuleError",
     "expiry_date",
     "generate_contracts",
+    "shift_month",
     "third_friday",
     "third_last_business_day",
 ]

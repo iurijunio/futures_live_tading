@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, date, datetime
 
 import pytest
-from backfill_support import TEST_SYMBOL, status_day
+from backfill_support import TEST_SYMBOL, status_day, windows_for
 from contracts.alerts import AlertKind
 from contracts.reference import ReferenceData
 from daily_support import BusOptions, DailyBus, StepClock
@@ -28,6 +28,9 @@ class UnknownFetcher:
     def __init__(self, now: int) -> None:
         self.now = now
         self.calls = 0
+
+    async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
+        return await self.fetch(symbol, expiry, start, end)
 
     async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
         self.calls += 1
@@ -57,7 +60,9 @@ def _execute(
     clock = StepClock(now)
     observer = FetchObserver(UnknownFetcher(now), RetryConfig().tries)
     reporter = AlertReporter(AlertPublisher(bus), clock)
-    backfill = DayBackfill(observer, StoreClient(bus, reference.registry), reporter.alerts, reference, clock)
+    backfill = DayBackfill(
+        observer, StoreClient(bus, reference.registry), reporter.alerts, windows_for(reference), clock
+    )
     runs = DailyRuns(backfill, reporter, observer)
     return bus, asyncio.run(runs.execute(_due(reference, now)))
 

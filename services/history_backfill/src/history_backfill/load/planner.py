@@ -1,95 +1,144 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from enum import StrEnum
 
 from contracts.bar_store import (
     SCHEMA_VERSION,
     ContractKey,
+    StatusDay,
     StatusReport,
 )
-from contracts.reference import ReferenceData
 from domain.bar_quality import bar_datetime
 from domain.bar_status import DayStatus
-from domain.expiry import Contract, ExpiryCalendar, generate_contracts
+from domain.bars import to_ns
+from domain.calendar import expected_minutes
+from domain.expiry import Contract, generate_contracts, shift_month
 
-from history_backfill.store import StoreClient, holds_bars
+from history_backfill.store import StoreClient, day_holds_bars
+from history_backfill.windows import ContractWindow
 
-FINAL_STATUSES = frozenset({DayStatus.FINAL, DayStatus.FINAL_WITH_GAPS, DayStatus.FINAL_NO_DATA})
-NON_TRADING_STATUSES = frozenset({DayStatus.CLOSED, DayStatus.NOT_LISTED, DayStatus.EXPIRED})
-SKIPPED_STATUSES = FINAL_STATUSES | NON_TRADING_STATUSES | frozenset({DayStatus.IN_PROGRESS})
+NON_TRADING_STATUSES = frozenset({DayStatus.CLOSED, DayStatus.EXPIRED})
+OPEN_STATUSES = frozenset({DayStatus.IN_PROGRESS})
+LISTING_YEARS_AHEAD = 2
 
 
-@dataclass(frozen=True, slots=True)
-class LoadPlan:
-    contract: Contract
-    days: tuple[date, ...]  # pending days, newest first
-    empty: bool  # every trading day is final_no_data in the store
-    has_data: bool = False  # the store already holds bars for some trading day of the contract
+class DayClass(StrEnum):
+    DATA = "data"  # the store holds bars
+    EMPTY = "empty"  # answered with no bars: final, nothing to ask again
+    PENDING = "pending"  # still to fetch
+    SKIP = "skip"  # not a trading day yet or a closed day
+
+
+def classify(day: StatusDay) -> DayClass:
+    if day_holds_bars(day):
+        return DayClass.DATA
+    if day.status in NON_TRADING_STATUSES or day.status in OPEN_STATUSES:
+        return DayClass.SKIP
+    if day.final or day.status is DayStatus.FINAL_NO_DATA:
+        return DayClass.EMPTY
+    return DayClass.PENDING
 
 
 class LoadPlanner:
-    """Selects contracts and pending days from the registry and `bar_store.status`."""
+    """Selects contracts, request ranges and pending days from the registry and `bar_store.status`.
+
+    A contract is walked backwards one range of `request_months` at a time, from its expiry (or
+    today while it is open) until a whole expiry cycle of ranges has no bars. The data source sets
+    the start: nothing here assumes one.
+    """
 
     def __init__(
         self,
         store: StoreClient,
-        reference: ReferenceData,
+        windows: ContractWindow,
         earliest: Mapping[str, date],
         clock: Callable[[], int],
+        request_months: int,
     ) -> None:
         self.store = store
-        self.reference = reference
+        self.windows = windows
         self.earliest = earliest
         self.clock = clock
+        self.request_months = request_months
+
+    def today(self) -> date:
+        return bar_datetime(self.clock()).date()
 
     def symbols(self) -> tuple[str, ...]:
-        return self.reference.registry.symbols()
+        return self.windows.reference.registry.symbols()
 
     def contracts(self, symbol: str) -> Iterator[Contract]:
-        instrument = self.reference.registry.get(symbol)
-        group = instrument.calendar_group
-        calendar = ExpiryCalendar(self.reference.calendar_groups[group], self.reference.holidays[group])
-        today = bar_datetime(self.clock()).date()
+        """Listed contracts (from their previous expiry), newest first, year by year down to the floor."""
+        today = self.today()
         floor = self.earliest.get(symbol)
-        first_year = floor.year if floor is not None else date.min.year
-        for year in range(today.year, first_year - 1, -1):
-            monthly = generate_contracts(instrument, calendar, year, year)
-            for contract in sorted(monthly, key=lambda item: item.expiry, reverse=True):
-                if contract.first_minute.date() > today:
-                    continue
-                if floor is not None and contract.last_minute.date() < floor:
+        lowest = floor.year if floor is not None else date.min.year
+        for year in range(today.year + 1, lowest - 1, -1):
+            for contract in sorted(self._generated(symbol, year, year), key=_expiry, reverse=True):
+                if contract.active_from.date() > today or self._below_floor(contract):
                     continue
                 yield contract
 
-    async def plan(self, contract: Contract) -> LoadPlan:
-        first = contract.first_minute.date()
+    def forward(self, symbol: str) -> Iterator[Contract]:
+        """Contracts the registry does not list yet, nearest first; the source decides if they trade."""
+        today = self.today()
+        for contract in sorted(
+            self._generated(symbol, today.year, today.year + LISTING_YEARS_AHEAD), key=_expiry
+        ):
+            if contract.active_from.date() > today:
+                yield contract
+
+    def empty_limit(self, symbol: str) -> int:
+        """Empty ranges in a row that end the walk: one whole expiry cycle, in ranges."""
+        cycle = self.windows.cycle_months(symbol)
+        return max(1, -(-cycle // self.request_months))
+
+    def ranges(self, contract: Contract) -> Iterator[tuple[date, date]]:
+        """Trade-date ranges of the contract, newest first, each `request_months` long."""
+        last = min(contract.last_minute.date(), self.today())
         floor = self.earliest.get(contract.symbol)
-        if floor is not None and floor > first:
-            first = floor
-        last = contract.last_minute.date()
-        if last < first:
-            return LoadPlan(contract, (), False)
-        key = ContractKey(contract.symbol, contract.expiry)
+        end = last
+        while True:
+            year, month = shift_month(end.year, end.month, -(self.request_months - 1))
+            first = date(year, month, 1)
+            if floor is not None and first < floor:
+                first = floor
+            yield first, end
+            if floor is not None and first <= floor:
+                return
+            end = first - timedelta(days=1)
+
+    def history_span(self, contract: Contract) -> tuple[date, date]:
+        """The range where the store would hold this contract's bars, up to today or its expiry."""
+        return self.windows.history_start(contract), min(contract.last_minute.date(), self.today())
+
+    def session_span(self, symbol: str, day: date) -> tuple[int, int]:
+        reference = self.windows.reference
+        group = reference.registry.get(symbol).calendar_group
+        session = expected_minutes(day, reference.calendar_groups[group])
+        return to_ns(session[0].start), to_ns(session[-1].end)
+
+    async def status(self, contract: Contract, first: date, last: date) -> list[StatusDay]:
         report = await self.store.status(
             StatusReport(
                 SCHEMA_VERSION,
-                key,
+                ContractKey(contract.symbol, contract.expiry),
                 first.isoformat(),
                 last.isoformat(),
                 self.clock(),
             )
         )
-        days = tuple(sorted(report.days, key=lambda day: day.trade_date, reverse=True))
-        pending = tuple(
-            date.fromisoformat(day.trade_date) for day in days if day.status not in SKIPPED_STATUSES
-        )
-        trading = tuple(day for day in days if day.status not in NON_TRADING_STATUSES)
-        empty = bool(trading) and all(self.is_no_data(day.status) for day in trading)
-        has_data = holds_bars(trading)
-        return LoadPlan(contract, pending, empty, has_data)
+        return list(report.days)
 
-    @staticmethod
-    def is_no_data(status: DayStatus | None) -> bool:
-        return status is DayStatus.FINAL_NO_DATA
+    def _generated(self, symbol: str, first_year: int, last_year: int) -> list[Contract]:
+        instrument = self.windows.reference.registry.get(symbol)
+        return list(generate_contracts(instrument, self.windows.calendar(symbol), first_year, last_year))
+
+    def _below_floor(self, contract: Contract) -> bool:
+        floor = self.earliest.get(contract.symbol)
+        return floor is not None and contract.last_minute.date() < floor
+
+
+def _expiry(contract: Contract) -> str:
+    return contract.expiry

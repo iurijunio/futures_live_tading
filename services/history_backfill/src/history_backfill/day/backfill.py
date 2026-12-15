@@ -16,7 +16,6 @@ from contracts.bar_store import (
     WriteBars,
 )
 from contracts.bars import BarMessage
-from contracts.reference import ReferenceData
 from domain.bar_status import DayStatus
 from domain.bars import to_ns
 from domain.calendar import (
@@ -31,6 +30,7 @@ from service_kit.logging import log_event
 
 from history_backfill.fetch import DayFetcher, FetchResult
 from history_backfill.store import AlertPublisher, StoreClient, StoreReplyError, holds_bars
+from history_backfill.windows import ContractWindow
 
 CALLER = "history_backfill"
 CONNECTION = "provider"
@@ -59,13 +59,13 @@ class DayBackfill:
         fetcher: DayFetcher,
         store: StoreClient,
         alerts: AlertPublisher,
-        reference: ReferenceData,
+        windows: ContractWindow,
         clock: Callable[[], int],
     ) -> None:
         self.fetcher = fetcher
         self.store = store
         self.alerts = alerts
-        self.reference = reference
+        self.windows = windows
         self.clock = clock
 
     async def run(self, contract: Contract, trade_date: date, force: bool = False) -> DayResult:
@@ -78,7 +78,24 @@ class DayBackfill:
             return DayResult(trade_date, empty=True)  # no session, so no bars can exist for the day
         start, end = to_ns(session[0].start), to_ns(session[-1].end)
         result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
-        record = self._fetch_record(result, start, end)
+        return await self.settle(contract, trade_date, result, (start, end), force)
+
+    async def settle(
+        self,
+        contract: Contract,
+        trade_date: date,
+        result: FetchResult,
+        span: tuple[int, int],
+        force: bool = False,
+    ) -> DayResult:
+        """Writes the day's bars from a fetch that covered `span`, then marks the day when allowed.
+
+        The fetch may be one day's session or a wider range the caller split locally.
+        """
+        schedule, holidays = self._calendar(contract)
+        day = trade_date.isoformat()
+        key = ContractKey(contract.symbol, contract.expiry)
+        record = self._fetch_record(result, *span)
         close = session_close(trade_date, schedule, holidays)
         try:
             if result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
@@ -102,7 +119,7 @@ class DayBackfill:
             return DayResult(trade_date, error=exc.code)
 
     def _trading_now(self, contract: Contract) -> bool:
-        return to_ns(contract.first_minute) <= self.clock() <= to_ns(contract.last_minute)
+        return to_ns(contract.active_from) <= self.clock() <= to_ns(contract.last_minute)
 
     async def _unknown_is_contradicted(self, contract: Contract) -> bool:
         """True when the contract trades now, or the store already holds its bars."""
@@ -113,7 +130,7 @@ class DayBackfill:
             StatusReport(
                 SCHEMA_VERSION,
                 ContractKey(contract.symbol, contract.expiry),
-                contract.first_minute.date().isoformat(),
+                self.windows.history_start(contract).isoformat(),
                 contract.last_minute.date().isoformat(),
                 now,
             )
@@ -130,8 +147,9 @@ class DayBackfill:
         await self.alerts.send_or_log(AlertKind.DAY_NOT_FINAL, key, day, detail, self.clock())
 
     def _calendar(self, contract: Contract) -> tuple[WeeklySchedule, HolidayTable]:
-        group = self.reference.registry.get(contract.symbol).calendar_group
-        return self.reference.calendar_groups[group], self.reference.holidays[group]
+        reference = self.windows.reference
+        group = reference.registry.get(contract.symbol).calendar_group
+        return reference.calendar_groups[group], reference.holidays[group]
 
     async def _write(
         self,

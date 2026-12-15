@@ -28,6 +28,7 @@ from domain.bar_status import DayKind, DayStatus
 from domain.bars import NS_PER_MINUTE, to_ns
 from domain.calendar import expected_minutes
 from domain.registry import Registry
+from history_backfill.windows import ContractWindow
 
 ROOT = Path(__file__).resolve().parents[3]
 MARKET = ROOT / "config" / "market"
@@ -228,3 +229,7 @@ def decode_requests(bus: FakeBus, registry: Registry) -> list[object]:
         for subject, payload in bus.requests
         if subject in (BAR_STORE_WRITE, BAR_STORE_MARK_FINAL, BAR_STORE_STATUS)
     ]
+
+
+def windows_for(reference: ReferenceData) -> ContractWindow:
+    return ContractWindow(reference)

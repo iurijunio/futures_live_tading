@@ -35,6 +35,7 @@ from history_backfill.main import (
 )
 from history_backfill.schedule import AlertReporter, DailyRuns, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
+from history_backfill.windows import ContractWindow
 
 RUNTIME_ERRORS = (*DEPENDENCY_ERRORS, BridgeClientError)
 
@@ -141,7 +142,7 @@ def build_runtime(context: CommandContext) -> CommandRuntime:
         observer,
         StoreClient(bus, context.reference.registry),
         reporter.alerts,
-        context.reference,
+        ContractWindow(context.reference),
         deps.clock,
     )
     return CommandRuntime(bridge, bus, backfill, DailyRuns(backfill, reporter, observer))

@@ -29,7 +29,7 @@ def to_ns(value: datetime) -> int:
 
 
 def test_missing_fetch_record_is_rejected(contract: Contract, make_bar: Callable[..., object]) -> None:
-    ts = to_ns(contract.first_minute)
+    ts = to_ns(contract.active_from)
 
     with pytest.raises(BatchRejectError) as error:
         check_batch(Batch(contract, (make_bar(ts),), None), Registry({}))
@@ -44,7 +44,7 @@ def test_live_bar_is_rejected(
     fetch_record: object,
     registry: Registry,
 ) -> None:
-    ts = to_ns(contract.first_minute)
+    ts = to_ns(contract.active_from)
 
     with pytest.raises(BatchRejectError) as error:
         check_batch(Batch(contract, (make_bar(ts, source="live"),), fetch_record), registry)
@@ -60,7 +60,7 @@ def test_bar_of_another_contract_is_rejected(
     fetch_record: object,
     registry: Registry,
 ) -> None:
-    ts = to_ns(contract.first_minute)
+    ts = to_ns(contract.active_from)
 
     with pytest.raises(BatchRejectError) as error:
         check_batch(Batch(contract, (make_bar(ts, symbol="OTHER"),), fetch_record), registry)
@@ -77,7 +77,7 @@ def test_off_minute_timestamp_is_rejected(
     fetch_record: object,
     registry: Registry,
 ) -> None:
-    ts = to_ns(contract.first_minute) + 1
+    ts = to_ns(contract.active_from) + 1
 
     with pytest.raises(BatchRejectError) as error:
         check_batch(Batch(contract, (make_bar(ts),), fetch_record), registry)
@@ -93,7 +93,7 @@ def test_duplicate_timestamp_in_batch_is_rejected(
     fetch_record: object,
     registry: Registry,
 ) -> None:
-    ts = to_ns(contract.first_minute)
+    ts = to_ns(contract.active_from)
 
     with pytest.raises(BatchRejectError) as error:
         check_batch(Batch(contract, (make_bar(ts), make_bar(ts)), fetch_record), registry)
@@ -103,17 +103,13 @@ def test_duplicate_timestamp_in_batch_is_rejected(
     assert error.value.bar_ts == ts
 
 
-@pytest.mark.parametrize("side", ["before", "after"])
 def test_contract_life_error_names_the_contract_and_boundaries(
-    side: str,
     contract: Contract,
     make_bar: Callable[..., object],
     fetch_record: object,
     registry: Registry,
 ) -> None:
-    offset = -STEP if side == "before" else STEP
-    boundary = contract.first_minute if side == "before" else contract.last_minute
-    ts = to_ns(boundary) + offset
+    ts = to_ns(contract.last_minute) + STEP
 
     with pytest.raises(BatchRejectError) as error:
         check_batch(Batch(contract, (make_bar(ts),), fetch_record), registry)
@@ -122,7 +118,6 @@ def test_contract_life_error_names_the_contract_and_boundaries(
     assert error.value.check == "outside_contract_life"
     assert error.value.bar_ts == ts
     assert "TEST 2027-03" in error.value.detail
-    assert contract.first_minute.isoformat() in error.value.detail
     assert contract.last_minute.isoformat() in error.value.detail
 
 
@@ -146,7 +141,7 @@ def test_final_day_guard_counts_changed_bars_only(
     make_series: Callable[[int, int], tuple[object, ...]],
     fetch_record: object,
 ) -> None:
-    start_ts = to_ns(contract.first_minute)
+    start_ts = to_ns(contract.active_from)
     stored_bars = make_series(STORED_COUNT, start_ts)
     stored = {bar.ts: bar for bar in stored_bars}
     unchanged = stored_bars[CHANGED_ALLOWED:]
@@ -173,7 +168,7 @@ def test_force_bypasses_the_final_day_guard(
     fetch_record: object,
     registry: Registry,
 ) -> None:
-    start_ts = to_ns(contract.first_minute)
+    start_ts = to_ns(contract.active_from)
     stored_bars = make_series(STORED_COUNT, start_ts)
     stored = {bar.ts: bar for bar in stored_bars}
     changed = tuple(replace(bar, volume=bar.volume + 1) for bar in stored_bars[:FORCED_CHANGES])

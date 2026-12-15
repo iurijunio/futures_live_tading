@@ -71,6 +71,7 @@ class StatusDay(msgspec.Struct, frozen=True):
     reason: str | None
     calendar_row: CalendarRow | None
     minutes: list[MinuteStatusRange]
+    final: bool = False  # the store holds an active final mark, whatever the calendar says
 
 
 class MessageBase(msgspec.Struct, frozen=True, tag_field="type"):
