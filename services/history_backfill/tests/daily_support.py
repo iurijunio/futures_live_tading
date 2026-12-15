@@ -249,8 +249,8 @@ class DailyBus:
     def _final(self, message: MarkFinal) -> bytes:
         status, error_code, detail = self._apply_mark(message)
         if error_code is not None:
-            return encode_message(StoreError(1, error_code, detail or ""), self.registry)
-        return encode_message(MarkFinalResult(1, status or DayStatus.FINAL), self.registry)
+            return encode_message(StoreError(SCHEMA_VERSION, error_code, detail or ""), self.registry)
+        return encode_message(MarkFinalResult(SCHEMA_VERSION, status or DayStatus.FINAL), self.registry)
 
     def _apply_mark(self, message: MarkFinal) -> tuple[DayStatus | None, StoreErrorCode | None, str | None]:
         if len(self.finals) in self.options.final_error_calls:
@@ -260,6 +260,11 @@ class DailyBus:
 
     def _commit_batch(self, message: CommitBatch) -> bytes:
         staged = self.staged.pop(message.batch_id, [])
+        expected = {(item.contract, item.trade_date) for item in message.staged}
+        actual = {(item.contract, item.trade_date) for item in staged}
+        if expected != actual or (not message.staged and not message.marks):
+            error = StoreError(SCHEMA_VERSION, StoreErrorCode.UNKNOWN_BATCH, "staged days do not match")
+            return encode_message(error, self.registry)
         marks = {
             (mark.contract.symbol, mark.contract.expiry, mark.trade_date): mark for mark in message.marks
         }
@@ -283,7 +288,7 @@ class DailyBus:
         error_code = None
         error_detail = None
         if mark is not None:
-            message = MarkFinal(1, mark.contract, mark.trade_date, mark.fetch_record)
+            message = MarkFinal(SCHEMA_VERSION, mark.contract, mark.trade_date, mark.fetch_record)
             status, error_code, error_detail = self._apply_mark(message)
         zeros = FlagCounts(0, 0, 0, 0, 0, 0, 0)
         return BatchDayResult(

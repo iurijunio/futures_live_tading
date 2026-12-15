@@ -8,6 +8,7 @@ from typing import Any
 
 from bridge_client import ClientConfig
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     ContractKey,
     FetchRecord,
     FlagCounts,
@@ -21,7 +22,8 @@ from contracts.bar_store import (
     decode_message,
     encode_message,
 )
-from contracts.bars import BAR_HISTORY, SCHEMA_VERSION, BarMessage
+from contracts.bars import BAR_HISTORY, BarMessage
+from contracts.bars import SCHEMA_VERSION as BAR_SCHEMA_VERSION
 from contracts.reference import ReferenceData, load_reference
 from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
 from domain.bar_status import DayKind, DayStatus
@@ -102,7 +104,7 @@ def client_config(market_dir: Path, port: int, **overrides: object) -> ClientCon
 def bar(ts: int, **overrides: Any) -> BarMessage:
     price = int(overrides.pop("price", 1_000_000))
     values: dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": BAR_SCHEMA_VERSION,
         "symbol": TEST_SYMBOL,
         "expiry": TEST_EXPIRY,
         "ts": ts,
@@ -138,7 +140,7 @@ def contract_key() -> ContractKey:
 
 def write_message(bars: Sequence[BarMessage], **overrides: Any) -> WriteBars:
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "contract": contract_key(),
         "fetch_record": fetch_record(START_NS, START_NS + len(bars) * NS_PER_MINUTE),
         "force": False,
@@ -150,7 +152,7 @@ def write_message(bars: Sequence[BarMessage], **overrides: Any) -> WriteBars:
 
 def write_result(**overrides: Any) -> WriteResult:
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "inserted": 1,
         "corrected": 0,
         "unchanged": 0,
@@ -165,7 +167,7 @@ def write_result(**overrides: Any) -> WriteResult:
 
 def final_message(day: date, **overrides: Any) -> MarkFinal:
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "contract": contract_key(),
         "trade_date": day.isoformat(),
         "fetch_record": fetch_record(START_NS, START_NS + NS_PER_MINUTE),
@@ -189,7 +191,7 @@ def status_day(day: date, status: DayStatus, **overrides: Any) -> StatusDay:
 
 def report_message(first: date, last: date) -> StatusReport:
     return StatusReport(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=contract_key(),
         first_trade_date=first.isoformat(),
         last_trade_date=last.isoformat(),
@@ -198,7 +200,7 @@ def report_message(first: date, last: date) -> StatusReport:
 
 
 def status_result(days: Sequence[StatusDay]) -> StatusReportResult:
-    return StatusReportResult(schema_version=1, days=list(days))
+    return StatusReportResult(schema_version=SCHEMA_VERSION, days=list(days))
 
 
 class FakeBus:

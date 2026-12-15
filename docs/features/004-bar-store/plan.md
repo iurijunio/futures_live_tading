@@ -71,7 +71,8 @@ Run 4
 - `services/bar_store/tests/benchmark/` - one year of one contract written in daily batches.
 
 ## Contracts
-Owner: `packages/contracts`. Every message has `schema_version` (1).
+Owner: `packages/contracts`. Every message has `schema_version`; a change to a message bumps it
+(current version 2 after `CommitBatch` gained its staged day keys).
 - Subjects: `bar_store.write`, `bar_store.mark_final`, `bar_store.batch`, `bar_store.last_ts`,
   `bar_store.status`.
 - A batch is one message: one contract, at most 3,000 bars (under the NATS 1 MB default). The caller
@@ -83,9 +84,11 @@ Owner: `packages/contracts`. Every message has `schema_version` (1).
 - `MarkFinal`: contract, trade date, fetch record. Reply: the day's new status.
 - `StageBars` / `CommitBatch` on `bar_store.batch`: stages a day's bars for one batch id and commits
   all staged days plus the final marks in one generation, returning one `BatchDayResult` per day;
-  a rejected day does not reject the others. Staging the same batch/contract/day again replaces that
-  day, a retried commit returns the committed result, and an expired batch answers `unknown_batch`.
-  Replies are `StageBarsResult` and `CommitBatchResult`.
+  a rejected day does not reject the others. `CommitBatch` carries `staged` (the staged day keys) and
+  `marks`; an empty staged list commits final marks alone, and a staged list the store cannot match
+  rejects the whole batch with `unknown_batch` without storing or marking anything. Staging the same
+  batch/contract/day again replaces that day, a retried commit returns the committed result, and an
+  expired batch answers `unknown_batch`. Replies are `StageBarsResult` and `CommitBatchResult`.
 - `LastTs` request: contract. Reply: `ts` or null.
 - `StatusReport` request: contract, first and last trade date, `as_of`. Reply per day: status, kind,
   reason, calendar row when one applies, and minute ranges per minute status.

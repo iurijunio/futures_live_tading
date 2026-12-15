@@ -389,7 +389,7 @@ class BatchWriter:
             counts = {"inserted": 0, "corrected": 0, "unchanged": 0, "flagged": 0}
         day_flags = plan.day_flags.get(day, dict.fromkeys(write_plan.FLAG_NAMES, 0))
         return WriteResult(
-            schema_version=1,
+            schema_version=SCHEMA_VERSION,
             inserted=int(counts["inserted"]),
             corrected=int(counts["corrected"]),
             unchanged=int(counts["unchanged"]),
@@ -422,7 +422,7 @@ class BatchWriter:
 
     def write_result(self, plan: write_plan.WritePlan, force: bool, generation: int) -> WriteResult:
         return WriteResult(
-            schema_version=1,
+            schema_version=SCHEMA_VERSION,
             inserted=sum(int(item["inserted"]) for item in plan.days.values()),
             corrected=sum(int(item["corrected"]) for item in plan.days.values()),
             unchanged=sum(int(item["unchanged"]) for item in plan.days.values()),

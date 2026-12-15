@@ -14,6 +14,7 @@ from backfill_support import (
     write_result,
 )
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     MarkFinalResult,
     StoreError,
     StoreErrorCode,
@@ -35,7 +36,7 @@ PAGES = 2
 def test_write_and_mark_final_use_the_contracts_encoding(reference: ReferenceData) -> None:
     async def scenario() -> None:
         bus = FakeBus(reference.registry)
-        bus.reply_with(write_result(inserted=INSERTED), MarkFinalResult(1, DayStatus.FINAL))
+        bus.reply_with(write_result(inserted=INSERTED), MarkFinalResult(SCHEMA_VERSION, DayStatus.FINAL))
         client = StoreClient(bus, reference.registry)
 
         written = await client.write(write_message([bar(1_775_616_000_000_000_000)]))
@@ -90,7 +91,7 @@ def test_status_advances_a_day_after_an_empty_page(reference: ReferenceData) -> 
 def test_store_error_surfaces_its_code(reference: ReferenceData) -> None:
     async def scenario() -> None:
         bus = FakeBus(reference.registry)
-        bus.reply_with(StoreError(1, StoreErrorCode.FINAL_DAY_GUARD, "too many changes"))
+        bus.reply_with(StoreError(SCHEMA_VERSION, StoreErrorCode.FINAL_DAY_GUARD, "too many changes"))
         client = StoreClient(bus, reference.registry)
 
         with pytest.raises(StoreReplyError) as error:

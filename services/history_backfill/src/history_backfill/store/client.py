@@ -5,6 +5,7 @@ from typing import Protocol, cast
 
 import msgspec
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     CommitBatch,
     CommitBatchResult,
     MarkFinal,
@@ -67,7 +68,7 @@ class StoreClient:
                 continue
             days.extend(page.days)
             current = date.fromisoformat(page.days[-1].trade_date) + timedelta(days=1)
-        return StatusReportResult(schema_version=1, days=days)
+        return StatusReportResult(schema_version=SCHEMA_VERSION, days=days)
 
     async def _page(self, message: StatusReport, first: date) -> StatusReportResult:
         request = msgspec.structs.replace(message, first_trade_date=first.isoformat())

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     CommitBatch,
     LastTs,
     MarkFinal,
@@ -98,13 +99,17 @@ class BusHandlers:
 
     def _error(self, exc: Exception, event: str = "write_rejected") -> bytes:
         if isinstance(exc, WriteError):
-            error = StoreError(schema_version=1, code=exc.code, detail=exc.detail)
+            error = StoreError(schema_version=SCHEMA_VERSION, code=exc.code, detail=exc.detail)
         elif isinstance(exc, BatchRejectError):
             rejected = from_reject(exc)
-            error = StoreError(schema_version=1, code=rejected.code, detail=rejected.detail)
+            error = StoreError(schema_version=SCHEMA_VERSION, code=rejected.code, detail=rejected.detail)
         elif isinstance(exc, (StorageError, OSError)):
-            error = StoreError(schema_version=1, code=StoreErrorCode.STORAGE_FAILURE, detail=str(exc))
+            error = StoreError(
+                schema_version=SCHEMA_VERSION, code=StoreErrorCode.STORAGE_FAILURE, detail=str(exc)
+            )
         else:
-            error = StoreError(schema_version=1, code=StoreErrorCode.INVALID_BAR, detail=str(exc))
+            error = StoreError(
+                schema_version=SCHEMA_VERSION, code=StoreErrorCode.INVALID_BAR, detail=str(exc)
+            )
         log_event(event, code=error.code.value, detail=error.detail)
         return encode_message(error, self.writer.reference.registry)

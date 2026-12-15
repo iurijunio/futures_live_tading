@@ -9,6 +9,7 @@ from contracts.alerts import AlertKind
 from contracts.bar_store import (
     MAX_BARS_PER_BATCH,
     SCHEMA_VERSION,
+    BatchDayKey,
     BatchDayResult,
     BatchMark,
     CommitBatch,
@@ -179,9 +180,13 @@ class DayBackfill:
             if await self._prepare_day(contract, context, index, item, results):
                 break
         if context.staged or context.marks:
+            staged_keys = [
+                BatchDayKey(context.key, context.info[index].item.trade_date.isoformat())
+                for index in sorted(context.staged)
+            ]
             try:
                 reply = await self.store.commit_batch(
-                    CommitBatch(SCHEMA_VERSION, context.batch_id, context.marks)
+                    CommitBatch(SCHEMA_VERSION, context.batch_id, staged_keys, context.marks)
                 )
             except StoreReplyError as exc:
                 if exc.code is not StoreErrorCode.UNKNOWN_BATCH:

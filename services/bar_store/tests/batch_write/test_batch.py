@@ -12,6 +12,7 @@ from bar_store.storage.errors import SimulatedCrashError
 from contracts.bar_files import TableName, current_files
 from contracts.bar_store import (
     SCHEMA_VERSION,
+    BatchDayKey,
     BatchMark,
     CommitBatch,
     CommitBatchResult,
@@ -47,7 +48,9 @@ FIRST_COMMIT_GENERATION = 2
 def _stage_days(service: ServiceBundle, days: tuple[date, ...], *, bad_day: date | None = None) -> list:
     schedule = service.writer.reference.calendar_groups["equity_index"]
     messages: list = []
+    staged: list[BatchDayKey] = []
     marks: list[BatchMark] = []
+    contract = ContractKey(TEST_SYMBOL, TEST_EXPIRY)
     for day in days:
         bars = session_bars(day, schedule, count=BARS_PER_DAY)
         if day == bad_day:
@@ -58,14 +61,15 @@ def _stage_days(service: ServiceBundle, days: tuple[date, ...], *, bad_day: date
                 SCHEMA_VERSION,
                 BATCH_ID,
                 day.isoformat(),
-                ContractKey(TEST_SYMBOL, TEST_EXPIRY),
+                contract,
                 record,
                 False,
                 list(bars),
             )
         )
-        marks.append(BatchMark(ContractKey(TEST_SYMBOL, TEST_EXPIRY), day.isoformat(), record))
-    messages.append(CommitBatch(SCHEMA_VERSION, BATCH_ID, marks))
+        staged.append(BatchDayKey(contract, day.isoformat()))
+        marks.append(BatchMark(contract, day.isoformat(), record))
+    messages.append(CommitBatch(SCHEMA_VERSION, BATCH_ID, staged, marks))
     return messages
 
 
@@ -159,7 +163,7 @@ def test_expired_staged_batch_is_dropped_logged_and_rejected(
 
     registry = service.writer.reference.registry
     dropped = decode_message(service.bus.request(BAR_STORE_BATCH, encode(messages[1])), registry)
-    unknown = CommitBatch(SCHEMA_VERSION, "never-staged", [])
+    unknown = CommitBatch(SCHEMA_VERSION, "never-staged", [], [])
     unknown_reply = decode_message(
         service.bus.request(BAR_STORE_BATCH, encode(unknown)), service.writer.reference.registry
     )
@@ -170,6 +174,47 @@ def test_expired_staged_batch_is_dropped_logged_and_rejected(
     assert any(item["event"] == "batch_dropped" and item["batch_id"] == BATCH_ID for item in logs)
     assert table_rows(config.data_dir, TableName.BARS) == []
     assert table_rows(config.data_dir, TableName.FINAL_MARKS) == []
+
+
+def test_batch_with_only_final_marks_commits_as_final_no_data(
+    config: StorageConfig, service: ServiceBundle
+) -> None:
+    day = DAYS[0]
+    contract = ContractKey(TEST_SYMBOL, TEST_EXPIRY)
+    record = final_message(day, fetched_at=to_ns(FIXED_NOW)).fetch_record
+    message = CommitBatch(
+        SCHEMA_VERSION,
+        "empty",
+        [],
+        [BatchMark(contract, day.isoformat(), record)],
+    )
+
+    payload = service.bus.request(BAR_STORE_BATCH, encode(message))
+    result = decode_message(payload, service.writer.reference.registry)
+
+    assert isinstance(result, CommitBatchResult)
+    assert len(result.days) == 1
+    assert result.days[0].error_code is None
+    assert result.days[0].status is not None and result.days[0].status.value == "final_no_data"
+    assert table_rows(config.data_dir, TableName.BARS) == []
+    assert len(table_rows(config.data_dir, TableName.FINAL_MARKS)) == 1
+
+
+def test_commit_with_a_lost_staged_day_rejects_the_whole_batch(
+    config: StorageConfig, service: ServiceBundle
+) -> None:
+    messages = _stage_days(service, DAYS)
+    service.bus.request(BAR_STORE_BATCH, encode(messages[0]))
+
+    payload = service.bus.request(BAR_STORE_BATCH, encode(messages[-1]))
+    reply = decode_message(payload, service.writer.reference.registry)
+
+    assert isinstance(reply, StoreError) and reply.code is StoreErrorCode.UNKNOWN_BATCH
+    assert table_rows(config.data_dir, TableName.BARS) == []
+    assert table_rows(config.data_dir, TableName.FINAL_MARKS) == []
+    assert table_rows(config.data_dir, TableName.LOAD_LOG) == []
+    manifest = current_files(config.data_dir)
+    assert manifest is not None and manifest.generation == INITIAL_GENERATION
 
 
 def test_retried_commit_returns_the_same_result_without_duplicate_rows(
@@ -203,6 +248,7 @@ def _stage_and_commit(writer: BatchWriter, reference: ReferenceData, day: date) 
         CommitBatch(
             SCHEMA_VERSION,
             BATCH_ID,
+            [BatchDayKey(contract, day.isoformat())],
             [BatchMark(contract, day.isoformat(), record)],
         )
     )

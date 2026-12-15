@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 from bar_store.status_report import reader as status_reader
-from contracts.bar_store import ContractKey, LastTs, StatusReport, WriteBars
+from contracts.bar_store import SCHEMA_VERSION, ContractKey, LastTs, StatusReport, WriteBars
 from contracts.bar_store.errors import StoreErrorCode
 from support import ServiceBundle, encode, error_from
 
@@ -12,7 +12,7 @@ STATUS = "bar_store.status"
 
 def test_query_subjects_reject_wrong_message_type(service: ServiceBundle) -> None:
     wrong = WriteBars(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=ContractKey("ZZZZ", "2026-04"),
         fetch_record=None,
         force=False,
@@ -31,10 +31,10 @@ def test_query_subjects_reject_wrong_message_type(service: ServiceBundle) -> Non
 
 def test_query_subjects_reject_unknown_contract(service: ServiceBundle) -> None:
     contract = ContractKey("NOPE", "2026-04")
-    last_ts = encode(LastTs(schema_version=1, contract=contract))
+    last_ts = encode(LastTs(schema_version=SCHEMA_VERSION, contract=contract))
     status = encode(
         StatusReport(
-            schema_version=1,
+            schema_version=SCHEMA_VERSION,
             contract=contract,
             first_trade_date="2026-04-01",
             last_trade_date="2026-04-02",
@@ -55,7 +55,7 @@ def test_query_os_error_replies_storage_failure(
         raise FileNotFoundError("manifest is gone")
 
     monkeypatch.setattr(status_reader, "current_files", missing_manifest)
-    payload = encode(LastTs(schema_version=1, contract=ContractKey("ZZZZ", "2026-04")))
+    payload = encode(LastTs(schema_version=SCHEMA_VERSION, contract=ContractKey("ZZZZ", "2026-04")))
 
     error = error_from(service.bus.request(LAST_TS, payload))
 

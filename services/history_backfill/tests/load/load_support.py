@@ -116,6 +116,11 @@ class LoadBus:
 
     def _commit_batch(self, message: CommitBatch) -> bytes:
         staged = self.staged.pop(message.batch_id, [])
+        expected = {(item.contract, item.trade_date) for item in message.staged}
+        actual = {(item.contract, item.trade_date) for item in staged}
+        if expected != actual or (not message.staged and not message.marks):
+            error = StoreError(SCHEMA_VERSION, StoreErrorCode.UNKNOWN_BATCH, "staged days do not match")
+            return encode_message(error, self.registry)
         marks = {
             (mark.contract.symbol, mark.contract.expiry, mark.trade_date): mark for mark in message.marks
         }

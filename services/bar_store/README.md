@@ -34,7 +34,7 @@ An alternative config can be passed to `bar_store.main.run(path)`.
 
 ## Subjects
 
-All messages are `msgspec` structs from `contracts.bar_store` with `schema_version = 1`.
+All messages are `msgspec` structs from `contracts.bar_store` with `schema_version = 2`.
 Errors are a typed `StoreError` reply.
 
 | Subject | Request | Reply |
@@ -46,10 +46,13 @@ Errors are a typed `StoreError` reply.
 | `bar_store.status` | `StatusReport` | `StatusReportResult` |
 
 `bar_store.batch` stages the day writes of one history request (`StageBars`) and commits them,
-together with their final marks (`CommitBatch`), in one generation. Every day gets its own result;
-a rejected day does not reject the others. Staging the same batch, contract and day again replaces
-that day's bars; committing the same batch again returns the committed result without a new commit.
-An expired or unknown batch returns `unknown_batch`, never success.
+together with their final marks (`CommitBatch`), in one generation. `CommitBatch` lists the staged
+day keys the caller expects; a stage list that does not match the store rejects the whole batch with
+`unknown_batch` and stores and marks nothing, while an empty staged list commits final marks alone
+(`final_no_data`). Every day gets its own result; a rejected day does not reject the others. Staging
+the same batch, contract and day again replaces that day's bars; committing the same batch again
+returns the committed result without a new commit. An expired or unknown batch returns
+`unknown_batch`, never success.
 
 The manifest and all files use storage version 2: bars stay one file per symbol-year and the small
 tables are grouped by contract (`fetch_records/<symbol>/<expiry>/...`, etc.), so a commit rewrites

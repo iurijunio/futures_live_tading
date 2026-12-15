@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from contracts.bar_files import FileManifest, current_files
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     CalendarRow,
     ContractKey,
     LastTs,
@@ -67,7 +68,7 @@ class StatusReader:
         manifest = self._manifest()
         with ManifestReader(self.store.config.data_dir, manifest) as reader:
             ts = reader.last_ts(ctx.contract.symbol, ctx.contract.expiry)
-        return LastTsResult(schema_version=1, ts=ts)
+        return LastTsResult(schema_version=SCHEMA_VERSION, ts=ts)
 
     def report(self, message: StatusReport) -> StatusReportResult:
         ctx = self._context(message.contract)
@@ -86,7 +87,7 @@ class StatusReader:
             if not _fits([*result, candidate], self.reference):
                 break
             result.append(candidate)
-        return StatusReportResult(schema_version=1, days=result)
+        return StatusReportResult(schema_version=SCHEMA_VERSION, days=result)
 
     def _load(
         self,
@@ -164,7 +165,7 @@ def _report_days(first: date, last: date, schedule: WeeklySchedule) -> tuple[dat
 
 
 def _fits(days: list[StatusDay], reference: ReferenceData) -> bool:
-    result = StatusReportResult(schema_version=1, days=days)
+    result = StatusReportResult(schema_version=SCHEMA_VERSION, days=days)
     return len(encode_message(result, reference.registry)) <= MAX_REPLY_BYTES
 
 

@@ -13,7 +13,7 @@ from contracts.bar_store.errors import (
 from contracts.bars import BarMessage, validate_bar
 from contracts.envelope import MessageHeader
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_BARS_PER_BATCH = 3000
 
 
@@ -144,8 +144,14 @@ class BatchMark(msgspec.Struct, frozen=True):
     fetch_record: FetchRecord
 
 
+class BatchDayKey(msgspec.Struct, frozen=True):
+    contract: ContractKey
+    trade_date: str
+
+
 class CommitBatch(MessageBase, tag="commit_batch"):
     batch_id: str
+    staged: list[BatchDayKey]
     marks: list[BatchMark]
 
 

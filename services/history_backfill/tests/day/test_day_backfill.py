@@ -20,6 +20,7 @@ from backfill_support import (
 from contracts.alerts import AlertKind, decode_alert
 from contracts.bar_store import (
     MAX_BARS_PER_BATCH,
+    SCHEMA_VERSION,
     MarkFinal,
     MarkFinalResult,
     StoreError,
@@ -125,7 +126,7 @@ def test_full_day_is_written_and_marked_final(
     start, end = session_bounds(reference)
     count = (end - start) // NS_PER_MINUTE
     fetcher = make_fetcher(reference, bars_from(start, count))
-    bus.reply_with(write_result(inserted=count), MarkFinalResult(1, DayStatus.FINAL))
+    bus.reply_with(write_result(inserted=count), MarkFinalResult(SCHEMA_VERSION, DayStatus.FINAL))
 
     result = run_day(reference, fetcher, bus)
 
@@ -147,7 +148,9 @@ def test_gaps_are_marked_final_after_the_tries(reference: ReferenceData) -> None
     start, end = session_bounds(reference)
     count = (end - start) // NS_PER_MINUTE
     fetcher = make_fetcher(reference, bars_from(start, count, skip=(100, 110)), tries=TRIES)
-    bus.reply_with(write_result(inserted=count - 10), MarkFinalResult(1, DayStatus.FINAL_WITH_GAPS))
+    bus.reply_with(
+        write_result(inserted=count - 10), MarkFinalResult(SCHEMA_VERSION, DayStatus.FINAL_WITH_GAPS)
+    )
 
     result = run_day(reference, fetcher, bus)
     messages = decode_requests(bus, reference.registry)
@@ -165,7 +168,7 @@ def test_gaps_are_marked_final_after_the_tries(reference: ReferenceData) -> None
 def test_empty_day_is_marked_final_after_the_tries(reference: ReferenceData) -> None:
     bus = FakeBus(reference.registry)
     fetcher = make_fetcher(reference, (), tries=TRIES)
-    bus.reply_with(MarkFinalResult(1, DayStatus.FINAL_NO_DATA))
+    bus.reply_with(MarkFinalResult(SCHEMA_VERSION, DayStatus.FINAL_NO_DATA))
 
     result = run_day(reference, fetcher, bus)
 
@@ -225,7 +228,7 @@ def test_batches_are_bounded_and_each_carries_a_fetch_record(reference: Referenc
     bus = FakeBus(reference.registry)
     start, _end = session_bounds(reference)
     fetcher = make_fetcher(reference, bars_from(start, LARGE_BATCH_COUNT))
-    bus.reply_with(*[write_result() for _ in range(3)], MarkFinalResult(1, DayStatus.FINAL))
+    bus.reply_with(*[write_result() for _ in range(3)], MarkFinalResult(SCHEMA_VERSION, DayStatus.FINAL))
 
     result = run_day(reference, fetcher, bus)
     messages = decode_requests(bus, reference.registry)
@@ -243,7 +246,7 @@ def test_final_day_guard_alerts_and_sends_no_force(
     bus = FakeBus(reference.registry)
     start, _end = session_bounds(reference)
     fetcher = make_fetcher(reference, bars_from(start, 3))
-    bus.reply_with(StoreError(1, StoreErrorCode.FINAL_DAY_GUARD, "too many changes"))
+    bus.reply_with(StoreError(SCHEMA_VERSION, StoreErrorCode.FINAL_DAY_GUARD, "too many changes"))
 
     result = run_day(reference, fetcher, bus)
     messages = decode_requests(bus, reference.registry)
@@ -273,7 +276,7 @@ def test_other_store_error_is_logged_and_alerted(
     bus = FakeBus(reference.registry)
     start, _end = session_bounds(reference)
     fetcher = make_fetcher(reference, bars_from(start, 3))
-    bus.reply_with(write_result(), StoreError(1, StoreErrorCode.STORAGE_FAILURE, "disk full"))
+    bus.reply_with(write_result(), StoreError(SCHEMA_VERSION, StoreErrorCode.STORAGE_FAILURE, "disk full"))
 
     result = run_day(reference, fetcher, bus)
     entries = logs(capsys)
@@ -326,7 +329,7 @@ def test_bar_after_the_expiry_minute_is_left_out_and_logged(
     valid = bars_from(start, 3)
     late = bar(to_ns(contract.last_minute) + NS_PER_MINUTE)
     fetcher = make_fetcher(reference, (*valid, late), day=expiry_day)
-    bus.reply_with(write_result(inserted=len(valid)), MarkFinalResult(1, DayStatus.FINAL))
+    bus.reply_with(write_result(inserted=len(valid)), MarkFinalResult(SCHEMA_VERSION, DayStatus.FINAL))
 
     result = run_day(reference, fetcher, bus, RunOptions(day=expiry_day))
 
@@ -352,7 +355,7 @@ def test_failed_alert_publish_keeps_the_store_error(
 ) -> None:
     bus = FakeBus(reference.registry)
     fetcher = make_fetcher(reference, ())
-    bus.reply_with(StoreError(1, StoreErrorCode.STORAGE_FAILURE, "disk full"))
+    bus.reply_with(StoreError(SCHEMA_VERSION, StoreErrorCode.STORAGE_FAILURE, "disk full"))
     service = DayBackfill(
         fetcher,
         StoreClient(bus, reference.registry),

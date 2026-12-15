@@ -1,1 +1,1 @@
-{"type":"error","schema_version":1,"code":"batch_too_large","detail":"batch of 3001 bars exceeds the 3000-bar limit"}
+{"type":"error","schema_version":2,"code":"batch_too_large","detail":"batch of 3001 bars exceeds the 3000-bar limit"}

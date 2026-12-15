@@ -133,9 +133,14 @@ class BatchRunner:
         if completed is not None:
             return completed.result
         batch = self._staged.pop(message.batch_id, None)
-        if batch is None:
-            raise WriteError(StoreErrorCode.UNKNOWN_BATCH, f"unknown batch {message.batch_id}")
-        result = self._commit_days(message, batch.days)
+        staged = batch.days if batch is not None else []
+        expected = {(item.contract, item.trade_date) for item in message.staged}
+        actual = {(item.contract, item.trade_date) for item in staged}
+        if expected != actual or (not message.staged and not message.marks):
+            raise WriteError(
+                StoreErrorCode.UNKNOWN_BATCH, f"batch {message.batch_id} does not match staged days"
+            )
+        result = self._commit_days(message, staged)
         self._completed[message.batch_id] = CompletedBatch(result, self.writer.clock())
         return result
 

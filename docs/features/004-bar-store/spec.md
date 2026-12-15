@@ -84,7 +84,9 @@ for those days is to mark them so backtests can leave them out, not to model the
 ## Contracts and platform
 - The batch, its reply, the staged request batch (`StageBars` / `CommitBatch`), the last-`ts`
   query, the status report query and their subjects are defined in `packages/contracts`, each
-  message with `schema_version`.
+  message with `schema_version`; the current bar-store message version is 2. `CommitBatch` carries
+  the staged day keys so a batch with no bars can commit marks alone and a batch with missing staged
+  days is rejected whole with `unknown_batch`.
 - The single-instance lock and the file replacement work on Windows and Linux with no OS-specific
   code. A lock left by a crashed process does not block the next start.
 - Logs are JSON lines on stdout.

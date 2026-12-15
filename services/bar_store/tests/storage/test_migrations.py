@@ -24,7 +24,7 @@ from contracts.bar_files import (
     write_parquet,
 )
 from contracts.bar_store import SCHEMA_VERSION as MESSAGE_VERSION
-from contracts.bar_store import BatchMark, CommitBatch, ContractKey, StageBars
+from contracts.bar_store import BatchDayKey, BatchMark, CommitBatch, ContractKey, StageBars
 from contracts.reference import ReferenceData
 from support import FIXED_NOW, TEST_EXPIRY, TEST_SYMBOL, final_message, session_bars, table_rows, to_ns
 
@@ -117,11 +117,13 @@ def test_legacy_daily_files_store_opens_and_takes_a_new_month(
                     list(bars),
                 )
             )
+            contract = ContractKey(TEST_SYMBOL, TEST_EXPIRY)
             result = writer.commit_batch(
                 CommitBatch(
                     MESSAGE_VERSION,
                     "new",
-                    [BatchMark(ContractKey(TEST_SYMBOL, TEST_EXPIRY), day.isoformat(), record)],
+                    [BatchDayKey(contract, day.isoformat())],
+                    [BatchMark(contract, day.isoformat(), record)],
                 )
             )
         finally:

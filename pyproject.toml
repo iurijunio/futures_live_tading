@@ -30,7 +30,7 @@ history_backfill = { workspace = true }
 dev = ["pytest==9.2.0", "ruff==0.17.6"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages", "services"]
+testpaths = ["packages", "services", "tests"]
 pythonpath = ["."]
 addopts = ["-m", "not slow"]
 markers = ["slow: long-running benchmark excluded from the default test run; run it with -m slow"]

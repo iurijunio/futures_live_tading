@@ -35,7 +35,7 @@ with an error at startup if it is missing or any config value is invalid.
 
 ## Subjects
 
-Store requests use `msgspec` structs from `contracts.bar_store` with `schema_version = 1`.
+Store requests use `msgspec` structs from `contracts.bar_store` with `schema_version = 2`.
 
 | Subject | Request | Reply |
 |---|---|---|
@@ -45,11 +45,12 @@ Store requests use `msgspec` structs from `contracts.bar_store` with `schema_ver
 | `bar_store.status` | `StatusReport` | `StatusReportResult` |
 
 One history request (one month) stages its day bars and commits them with the final marks of its
-days in one generation. Bars after a contract's `last_minute` are left out before writing and logged
-once per contract day. A day in an open session that comes back empty while the contract has bars
-before or in the same request is asked again on its own; the second answer is stored and logged as
-`first_answer_short`, or confirmed empty once with `day_reasked_empty`. If the store answers a commit
-with `unknown_batch`, those days stay unstored and the next load asks them again.
+days in one generation; the commit lists the staged day keys (empty for a month with no bars, whose
+days become `final_no_data`). Bars after a contract's `last_minute` are left out before writing and
+logged once per contract day. A day in an open session that comes back empty while the contract has
+bars before or in the same request is asked again on its own; the second answer is stored and logged
+as `first_answer_short`, or confirmed empty once with `day_reasked_empty`. If the store answers a
+commit with `unknown_batch`, those days stay unstored and the next load asks them again.
 
 `bar_store.status` replies stop near 1 MB; the client asks again from the day after the last one
 answered. Alerts are `BackfillAlert` messages published on `alerts.history_backfill`, with the same
