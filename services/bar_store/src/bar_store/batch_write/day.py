@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from contracts.bar_files import TableName
-from contracts.bars import BarMessage
 from domain.bar_quality import bar_datetime
 from domain.bar_status import (
     DayFacts,
@@ -23,8 +22,8 @@ from bar_store.batch_write.state import TableState
 def facts(ctx: ContractContext, day: date, state: TableState) -> DayFacts:
     contract_key = (ctx.contract.symbol, ctx.contract.expiry)
     stored = tuple(
-        MinuteRange(bar_datetime(int(row["ts"])), bar_datetime(int(row["ts"])) + timedelta(minutes=1))
-        for row in state.day_rows(ctx.contract.symbol, ctx.contract.expiry, day)
+        MinuteRange(start, start + timedelta(minutes=1))
+        for start in (bar_datetime(ts) for ts in state.day_ts(ctx.contract.symbol, ctx.contract.expiry, day))
     )
     records = list(state.contract_rows(TableName.FETCH_RECORDS, contract_key))
     coverage = fetch_records.coverage(records, ctx.contract, day, ctx.schedule)
@@ -92,7 +91,3 @@ def missing_ranges(
         if status.status is MinuteStatus.MISSING:
             missing.extend(status.ranges)
     return tuple(missing)
-
-
-def has_flags(bar: BarMessage, state: TableState) -> bool:
-    return state.has_flags(bar.symbol, bar.expiry, bar.ts)

@@ -96,7 +96,21 @@ def apply_one(
         log = updates.appended.setdefault(TableName.CORRECTIONS, [])
         corrections.append(log, ctx.contract, old, values, request.now)
         assigned.append("corrected")
-    updates.add_bar(bar_row(bar, assigned, request.now, day))
+    updates.add_bar(
+        (
+            bar.symbol,
+            bar.expiry,
+            day,
+            values.ts,
+            values.open,
+            values.high,
+            values.low,
+            values.close,
+            values.volume,
+            assigned,
+            request.now,
+        )
+    )
     count(plan, CountRequest(ctx, bar, assigned, request.mismatch, operation, day))
 
 
@@ -135,7 +149,8 @@ def count(plan: WritePlan, request: CountRequest) -> None:
     if request.operation != "unchanged":
         plan.changed_days.add(request.day)
         if request.operation == "inserted":
-            minute_range = MinuteRange(bar_datetime(bar.ts), bar_datetime(bar.ts) + timedelta(minutes=1))
+            start = bar_datetime(bar.ts)
+            minute_range = MinuteRange(start, start + timedelta(minutes=1))
             plan.inserted[bar.ts] = minute_range
             plan.inserted_by_day.setdefault(request.day, []).append(minute_range)
 
@@ -154,29 +169,8 @@ def add_empty_day(plan: WritePlan, batch: BatchRecord) -> None:
     }
 
 
-def bar_row(
-    bar: BarMessage,
-    flags: list[str],
-    now: datetime,
-    day: date,
-) -> dict[str, object]:
-    return {
-        "symbol": bar.symbol,
-        "expiry": bar.expiry,
-        "trade_date": day,
-        "ts": bar.ts,
-        "open": bar.open,
-        "high": bar.high,
-        "low": bar.low,
-        "close": bar.close,
-        "volume": bar.volume,
-        "flags": flags,
-        "written_at": now,
-    }
-
-
-def same_values(old: dict[str, object], new: BarValues) -> bool:
-    return BarValues.from_row(old) == new
+def same_values(old: BarValues, new: BarValues) -> bool:
+    return old == new
 
 
 def trade_date(ts: int, schedule: object) -> date:

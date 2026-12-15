@@ -52,7 +52,7 @@ from bar_store.batch_write.batch import (
     parse_day,
 )
 from bar_store.batch_write.errors import WriteError, from_reject
-from bar_store.batch_write.models import BarValues, ContractContext, FetchTime, LoadEntry
+from bar_store.batch_write.models import ContractContext, FetchTime, LoadEntry
 from bar_store.batch_write.resolve import contract as resolve_contract
 from bar_store.batch_write.state import StateUpdates, TableState, flag_count, marks_from_rows
 from bar_store.storage import BarStore
@@ -83,7 +83,7 @@ class BatchWriter:
         self.store = store
         self.reference = reference
         self.clock = clock or (lambda: datetime.now(UTC))
-        self.state = TableState()
+        self.state = TableState.load(store)
         self._queue: Queue[Work | None] = Queue()
         self._thread: Thread | None = None
         self._batch = BatchRunner(self)
@@ -264,7 +264,7 @@ class BatchWriter:
             return self.store.current().generation
         updated = self.state
         manifest = self.store.commit(updated.to_updates(), replace_bar_groups=True)
-        self.state = replace(updated, dirty_bars=set(), dirty_small={})
+        self.state = updated.after_commit(manifest)
         return manifest.generation
 
     def prepare_contract(self, key: ContractKey) -> ContractContext:
@@ -314,10 +314,7 @@ class BatchWriter:
             final_marks.to_domain((mark,), ctx.contract), gaps, now, ctx.contract, day
         ):
             return
-        stored = {
-            int(row["ts"]): BarValues.from_row(row)
-            for row in self.state.day_rows(ctx.contract.symbol, ctx.contract.expiry, day)
-        }
+        stored = self.state.day_values(ctx.contract.symbol, ctx.contract.expiry, day)
         check_final_day_guard(bars, stored, limit, force)
 
     def _apply_bars(
