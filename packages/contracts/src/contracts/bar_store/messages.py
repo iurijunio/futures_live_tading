@@ -1,4 +1,5 @@
-from typing import get_args
+from collections.abc import Sequence
+from typing import Protocol, get_args
 
 import msgspec
 from domain.bar_status import DayKind, DayStatus, MinuteStatus
@@ -153,6 +154,18 @@ class CommitBatch(MessageBase, tag="commit_batch"):
     batch_id: str
     staged: list[BatchDayKey]
     marks: list[BatchMark]
+
+
+class StagedDayView(Protocol):
+    contract: ContractKey
+    trade_date: str
+
+
+def staged_match(message: CommitBatch, staged: Sequence[StagedDayView]) -> bool:
+    """True when the store holds exactly the staged days the commit states, and it is not empty."""
+    expected = {(item.contract, item.trade_date) for item in message.staged}
+    actual = {(item.contract, item.trade_date) for item in staged}
+    return expected == actual and (bool(message.staged) or bool(message.marks))
 
 
 class BatchDayResult(msgspec.Struct, frozen=True):

@@ -22,6 +22,7 @@ from contracts.bar_store import (
     WriteBars,
     decode_message,
     encode_message,
+    staged_match,
 )
 from contracts.bars import BarMessage
 from contracts.reference import ReferenceData
@@ -116,9 +117,7 @@ class LoadBus:
 
     def _commit_batch(self, message: CommitBatch) -> bytes:
         staged = self.staged.pop(message.batch_id, [])
-        expected = {(item.contract, item.trade_date) for item in message.staged}
-        actual = {(item.contract, item.trade_date) for item in staged}
-        if expected != actual or (not message.staged and not message.marks):
+        if not staged_match(message, staged):
             error = StoreError(SCHEMA_VERSION, StoreErrorCode.UNKNOWN_BATCH, "staged days do not match")
             return encode_message(error, self.registry)
         marks = {

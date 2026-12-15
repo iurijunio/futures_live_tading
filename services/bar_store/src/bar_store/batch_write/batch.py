@@ -18,6 +18,7 @@ from contracts.bar_store import (
     StageBars,
     StageBarsResult,
     WriteBars,
+    staged_match,
 )
 from contracts.bar_store.errors import StoreErrorCode
 from contracts.bars import BarMessage
@@ -134,13 +135,18 @@ class BatchRunner:
             return completed.result
         batch = self._staged.pop(message.batch_id, None)
         staged = batch.days if batch is not None else []
-        expected = {(item.contract, item.trade_date) for item in message.staged}
-        actual = {(item.contract, item.trade_date) for item in staged}
-        if expected != actual or (not message.staged and not message.marks):
+        if not staged_match(message, staged):
             raise WriteError(
                 StoreErrorCode.UNKNOWN_BATCH, f"batch {message.batch_id} does not match staged days"
             )
-        result = self._commit_days(message, staged)
+        before = self.writer.state
+        try:
+            result = self._commit_days(message, staged)
+        except Exception:  # put writer state and staged batch back before reporting
+            self.writer.state = before
+            if batch is not None:
+                self._staged[message.batch_id] = batch
+            raise
         self._completed[message.batch_id] = CompletedBatch(result, self.writer.clock())
         return result
 

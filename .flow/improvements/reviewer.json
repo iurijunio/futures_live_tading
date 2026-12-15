@@ -382,6 +382,26 @@
         "history-backfill-real-run"
       ],
       "status": "open"
+    },
+    {
+      "id": "c51fb3",
+      "kind": "suggest",
+      "text": "Add a test for a disk error raised during `store.commit` itself (monkeypatch `BarStore.commit` or `write_generation` to raise `StorageError`), then issue a second commit in the same writer and assert the failed batch flushes its bars and marks together, never a mark without its bars. `test_batch_crash_before_manifest_leaves_nothing_and_restart_takes_it_again` covers the crash-before-manifest path via `crash_hook`, but not the surviving-writer case where `self.state` stays dirty after `commit_state()` fails and `_staged` was already popped.",
+      "count": 1,
+      "runs": [
+        "history-backfill-empty-month"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "046e6f",
+      "kind": "suggest",
+      "text": "Extract the staged-days-match rule into a shared pure predicate in `packages/contracts` (e.g. `contracts.bar_store.staged_match`) and use it in `BatchRunner.commit_batch`, `services/history_backfill/tests/daily_support.py` and `services/history_backfill/tests/load_support.py`. The three copies today (real store plus two fakes) are exactly the drift that hid this bug from the unit tests.",
+      "count": 1,
+      "runs": [
+        "history-backfill-empty-month"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

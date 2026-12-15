@@ -8,7 +8,7 @@ import pytest
 from bar_store.batch_write import BatchWriter
 from bar_store.config import StorageConfig
 from bar_store.storage import BarStore
-from bar_store.storage.errors import SimulatedCrashError
+from bar_store.storage.errors import SimulatedCrashError, StorageError
 from contracts.bar_files import TableName, current_files
 from contracts.bar_store import (
     SCHEMA_VERSION,
@@ -45,7 +45,13 @@ INITIAL_GENERATION = 1
 FIRST_COMMIT_GENERATION = 2
 
 
-def _stage_days(service: ServiceBundle, days: tuple[date, ...], *, bad_day: date | None = None) -> list:
+def _stage_days(
+    service: ServiceBundle,
+    days: tuple[date, ...],
+    *,
+    bad_day: date | None = None,
+    batch_id: str = BATCH_ID,
+) -> list:
     schedule = service.writer.reference.calendar_groups["equity_index"]
     messages: list = []
     staged: list[BatchDayKey] = []
@@ -59,7 +65,7 @@ def _stage_days(service: ServiceBundle, days: tuple[date, ...], *, bad_day: date
         messages.append(
             StageBars(
                 SCHEMA_VERSION,
-                BATCH_ID,
+                batch_id,
                 day.isoformat(),
                 contract,
                 record,
@@ -69,7 +75,7 @@ def _stage_days(service: ServiceBundle, days: tuple[date, ...], *, bad_day: date
         )
         staged.append(BatchDayKey(contract, day.isoformat()))
         marks.append(BatchMark(contract, day.isoformat(), record))
-    messages.append(CommitBatch(SCHEMA_VERSION, BATCH_ID, staged, marks))
+    messages.append(CommitBatch(SCHEMA_VERSION, batch_id, staged, marks))
     return messages
 
 
@@ -252,6 +258,42 @@ def _stage_and_commit(writer: BatchWriter, reference: ReferenceData, day: date) 
             [BatchMark(contract, day.isoformat(), record)],
         )
     )
+
+
+def test_store_commit_error_keeps_the_failed_batch_absent_until_retry(
+    config: StorageConfig,
+    service: ServiceBundle,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry = service.writer.reference.registry
+    failed = _stage_days(service, DAYS)
+    for message in failed[:-1]:
+        service.bus.request(BAR_STORE_BATCH, encode(message))
+    original = service.store.commit
+
+    def fail(updates, *, replace_bar_groups: bool = True):
+        service.store.commit = original
+        raise StorageError("disk full")
+
+    monkeypatch.setattr(service.store, "commit", fail)
+    reply = decode_message(service.bus.request(BAR_STORE_BATCH, encode(failed[-1])), registry)
+
+    assert isinstance(reply, StoreError) and reply.code is StoreErrorCode.STORAGE_FAILURE
+    assert table_rows(config.data_dir, TableName.BARS) == []
+    assert table_rows(config.data_dir, TableName.FINAL_MARKS) == []
+    other_day = EXTRA_DAYS[:1]
+    other = _stage_days(service, other_day, batch_id="other")
+    for message in other:
+        service.bus.request(BAR_STORE_BATCH, encode(message))
+    assert {row["trade_date"] for row in table_rows(config.data_dir, TableName.BARS)} == set(other_day)
+    assert {row["trade_date"] for row in table_rows(config.data_dir, TableName.FINAL_MARKS)} == set(other_day)
+    retried = decode_message(service.bus.request(BAR_STORE_BATCH, encode(failed[-1])), registry)
+
+    assert isinstance(retried, CommitBatchResult)
+    assert all(item.error_code is None for item in retried.days)
+    rows = table_rows(config.data_dir, TableName.BARS)
+    assert len(rows) == BARS_PER_DAY * (len(DAYS) + len(other_day))
+    assert len(table_rows(config.data_dir, TableName.FINAL_MARKS)) == len(DAYS) + len(other_day)
 
 
 def test_batch_crash_before_manifest_leaves_nothing_and_restart_takes_it_again(

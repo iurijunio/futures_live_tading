@@ -52,7 +52,7 @@ class StateUpdates:
         current = self.small.get(table, {}).get(contract)
         if current is not None:
             return current
-        return list(state.contract_rows(table, contract))
+        return [dict(row) for row in state.contract_rows(table, contract)]
 
     @property
     def changed(self) -> bool:
@@ -114,22 +114,27 @@ class TableState:
         dirty_bars = self.dirty_bars | set(updates.bars)
         for key, new_rows in updates.bars.items():
             bars[key] = _merge_rows(bars.get(key), new_rows)
-        for contract, new_rows in _rows_by_contract(updates.bars).items():
-            self._ensure_contract(contract)
-            self._update_contract(contract, new_rows)
         small, new_dirty_small = self._staged_small(updates)
         dirty_small = {table: set(groups) for table, groups in self.dirty_small.items()}
         for table, groups in new_dirty_small.items():
             dirty_small.setdefault(table, set()).update(groups)
-        return TableState(
+        staged = TableState(
             bars=bars,
             small=small,
             dirty_bars=dirty_bars,
             dirty_small=dirty_small,
             contract_bar_keys=self.contract_bar_keys,
-            contract_days=self.contract_days,
-            bar_rows=self.bar_rows,
+            contract_days=dict(self.contract_days),
+            bar_rows=dict(self.bar_rows),
         )
+        for contract, new_rows in _rows_by_contract(updates.bars).items():
+            if contract not in staged.contract_days:
+                staged._ensure_contract(contract)
+            else:
+                staged.contract_days[contract] = dict(staged.contract_days[contract])
+                staged.bar_rows[contract] = dict(staged.bar_rows[contract])
+            staged._update_contract(contract, new_rows)
+        return staged
 
     def _staged_small(
         self, updates: StateUpdates
@@ -306,3 +311,14 @@ def normalize_row(row: dict[str, object], fields: tuple[str, ...]) -> dict[str, 
         if isinstance(value, datetime):
             row[name] = to_ns(value)
     return row
+
+
+def marks_from_rows(
+    rows: Sequence[dict[str, object]],
+) -> dict[tuple[str, str, date], dict[str, object]]:
+    return {(str(row["symbol"]), str(row["expiry"]), row["trade_date"]): row for row in rows}
+
+
+def flag_count(updates: StateUpdates) -> int:
+    groups = [*updates.bars.values(), *[rows for table in updates.small.values() for rows in table.values()]]
+    return sum(1 for group in groups for row in group if row.get("flags"))

@@ -29,6 +29,7 @@ from contracts.bar_store.messages import (
     MinuteStatusRange,
     StageBars,
     StageBarsResult,
+    StagedDayView,
     StatusDay,
     StatusReport,
     StatusReportResult,
@@ -39,6 +40,7 @@ from contracts.bar_store.messages import (
     check_version,
     decode_message,
     encode_message,
+    staged_match,
     validate_message,
 )
 
@@ -67,6 +69,7 @@ __all__ = [
     "MinuteStatusRange",
     "StageBars",
     "StageBarsResult",
+    "StagedDayView",
     "StatusDay",
     "StatusReport",
     "StatusReportResult",
@@ -81,5 +84,6 @@ __all__ = [
     "check_version",
     "decode_message",
     "encode_message",
+    "staged_match",
     "validate_message",
 ]

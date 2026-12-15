@@ -54,7 +54,7 @@ from bar_store.batch_write.batch import (
 from bar_store.batch_write.errors import WriteError, from_reject
 from bar_store.batch_write.models import BarValues, ContractContext, FetchTime, LoadEntry
 from bar_store.batch_write.resolve import contract as resolve_contract
-from bar_store.batch_write.state import StateUpdates, TableState
+from bar_store.batch_write.state import StateUpdates, TableState, flag_count, marks_from_rows
 from bar_store.storage import BarStore
 
 Work = tuple[Future, Callable[[], object]]
@@ -156,13 +156,18 @@ class BatchWriter:
         now = self.clock()
         ctx = resolve_contract(self.reference, message.contract.symbol, message.contract.expiry)
         self._check(ctx, message, now)
-        plan = self._apply_bars(ctx, message.bars, now)
-        self._reopen_final_days(ctx, plan, now)
-        if plan.updates.changed:
-            batch = write_plan.BatchRecord(ctx, message.fetch_record, message.force, began, now)
-            self._record_batch(plan, batch)
-            self.state = self.state.staged(plan.updates)
-        generation = self.commit_state()
+        before = self.state
+        try:
+            plan = self._apply_bars(ctx, message.bars, now)
+            self._reopen_final_days(ctx, plan, now)
+            if plan.updates.changed:
+                batch = write_plan.BatchRecord(ctx, message.fetch_record, message.force, began, now)
+                self._record_batch(plan, batch)
+                self.state = self.state.staged(plan.updates)
+            generation = self.commit_state()
+        except Exception:  # restore writer state before reporting a failed write
+            self.state = before
+            raise
         result = self.write_result(plan, message.force, generation)
         self.log_write(ctx, message, result, plan.updates, began)
         return result
@@ -298,7 +303,7 @@ class BatchWriter:
     ) -> None:
         key = (ctx.contract.symbol, ctx.contract.expiry)
         limit = ctx.instrument.checks.final_day_change_limit
-        marks = _marks_from_rows(self.state.contract_rows(TableName.FINAL_MARKS, key))
+        marks = marks_from_rows(self.state.contract_rows(TableName.FINAL_MARKS, key))
         gaps_rows = list(self.state.contract_rows(TableName.KNOWN_GAPS, key))
         mark = final_marks.get(marks, ctx.contract, day)
         gaps = known_gaps.to_domain(
@@ -450,7 +455,7 @@ class BatchWriter:
             inserted=result.inserted,
             corrected=result.corrected,
             unchanged=result.unchanged,
-            flagged=_flag_count(updates),
+            flagged=flag_count(updates),
             forced=result.forced,
             generation=result.generation,
             duration_ns=perf_counter_ns() - began,
@@ -478,22 +483,16 @@ class BatchWriter:
         self, updates: StateUpdates, key: ContractKey
     ) -> dict[tuple[str, str, date], dict[str, object]]:
         rows = updates.rows(TableName.FINAL_MARKS, key, self.state)
-        return _marks_from_rows(rows)
+        return marks_from_rows(rows)
 
     def _mark_final(self, message: MarkFinal) -> MarkFinalResult:
         mark = BatchMark(message.contract, message.trade_date, message.fetch_record)
-        applied = self.apply_mark(mark)
-        self.commit_state()
+        before = self.state
+        try:
+            applied = self.apply_mark(mark)
+            self.commit_state()
+        except Exception:  # restore writer state before reporting a failed mark
+            self.state = before
+            raise
         log_mark(applied)
         return applied.result
-
-
-def _marks_from_rows(
-    rows: list[dict[str, object]] | tuple[dict[str, object], ...],
-) -> dict[tuple[str, str, date], dict[str, object]]:
-    return {(str(row["symbol"]), str(row["expiry"]), row["trade_date"]): row for row in rows}
-
-
-def _flag_count(updates: StateUpdates) -> int:
-    groups = [*updates.bars.values(), *[rows for table in updates.small.values() for rows in table.values()]]
-    return sum(1 for group in groups for row in group if row.get("flags"))
