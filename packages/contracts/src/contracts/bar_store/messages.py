@@ -124,6 +124,51 @@ class StatusReportResult(MessageBase, tag="status_report_result"):
     days: list[StatusDay]
 
 
+class StageBars(MessageBase, tag="stage_bars"):
+    batch_id: str
+    trade_date: str
+    contract: ContractKey
+    fetch_record: FetchRecord
+    force: bool
+    bars: list[BarMessage]
+
+
+class StageBarsResult(MessageBase, tag="stage_bars_result"):
+    batch_id: str
+    bars: int
+
+
+class BatchMark(msgspec.Struct, frozen=True):
+    contract: ContractKey
+    trade_date: str
+    fetch_record: FetchRecord
+
+
+class CommitBatch(MessageBase, tag="commit_batch"):
+    batch_id: str
+    marks: list[BatchMark]
+
+
+class BatchDayResult(msgspec.Struct, frozen=True):
+    contract: ContractKey
+    trade_date: str
+    status: DayStatus | None
+    error_code: StoreErrorCode | None
+    error_detail: str | None
+    inserted: int
+    corrected: int
+    unchanged: int
+    flags: FlagCounts
+    calendar_mismatch: list[CalendarMismatch]
+    forced: bool
+    generation: int
+
+
+class CommitBatchResult(MessageBase, tag="commit_batch_result"):
+    generation: int
+    days: list[BatchDayResult]
+
+
 class StoreError(MessageBase, tag="error"):
     code: StoreErrorCode
     detail: str
@@ -134,6 +179,10 @@ StoreMessage = (
     | WriteResult
     | MarkFinal
     | MarkFinalResult
+    | StageBars
+    | StageBarsResult
+    | CommitBatch
+    | CommitBatchResult
     | LastTs
     | LastTsResult
     | StatusReport
@@ -149,12 +198,17 @@ def check_version(version: int) -> None:
 
 
 def validate_message(message: StoreMessage, registry: Registry) -> None:
-    if not isinstance(message, WriteBars):
-        return
-    if len(message.bars) > MAX_BARS_PER_BATCH:
-        raise BatchTooLargeError(len(message.bars), MAX_BARS_PER_BATCH)
-    for bar in message.bars:
-        validate_bar(bar, registry)
+    if isinstance(message, WriteBars):
+        _check_batch_size(message.bars)
+        for bar in message.bars:
+            validate_bar(bar, registry)
+    elif isinstance(message, StageBars):
+        _check_batch_size(message.bars)
+
+
+def _check_batch_size(bars: list[BarMessage]) -> None:
+    if len(bars) > MAX_BARS_PER_BATCH:
+        raise BatchTooLargeError(len(bars), MAX_BARS_PER_BATCH)
 
 
 def encode_message(message: StoreMessage, registry: Registry) -> bytes:

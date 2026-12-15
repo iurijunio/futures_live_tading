@@ -1,3 +1,3 @@
-from history_backfill.day.backfill import DayBackfill, DayResult
+from history_backfill.day.backfill import DayBackfill, DayInput, DayResult
 
-__all__ = ["DayBackfill", "DayResult"]
+__all__ = ["DayBackfill", "DayInput", "DayResult"]

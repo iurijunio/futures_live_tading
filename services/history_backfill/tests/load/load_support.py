@@ -6,9 +6,15 @@ from datetime import date, timedelta
 from backfill_support import NS_PER_MINUTE, bar, session_bounds, status_day, status_result, write_result
 from contracts.bar_store import (
     SCHEMA_VERSION,
+    BatchDayResult,
+    CommitBatch,
+    CommitBatchResult,
     ContractKey,
+    FlagCounts,
     MarkFinal,
     MarkFinalResult,
+    StageBars,
+    StageBarsResult,
     StatusDay,
     StatusReport,
     StoreError,
@@ -54,6 +60,8 @@ class LoadBus:
         self.bars_since_mark: dict[tuple[str, str], int] = {}
         self.finals: list[MarkFinal] = []
         self.published: list[tuple[str, bytes]] = []
+        self.staged: dict[str, list[StageBars]] = {}
+        self.generations = 0
 
     async def request(self, subject: str, payload: bytes) -> bytes:
         message = decode_message(payload, self.registry)
@@ -66,6 +74,12 @@ class LoadBus:
             return encode_message(write_result(inserted=len(message.bars)), self.registry)
         if isinstance(message, MarkFinal):
             return self._final(message)
+        if isinstance(message, StageBars):
+            self.staged.setdefault(message.batch_id, []).append(message)
+            result = StageBarsResult(SCHEMA_VERSION, message.batch_id, len(message.bars))
+            return encode_message(result, self.registry)
+        if isinstance(message, CommitBatch):
+            return self._commit_batch(message)
         raise AssertionError(f"unexpected store subject: {subject}")
 
     async def publish(self, subject: str, payload: bytes) -> None:
@@ -84,16 +98,66 @@ class LoadBus:
         return encode_message(status_result(days), self.registry)
 
     def _final(self, message: MarkFinal) -> bytes:
-        self.finals.append(message)
+        status, error, detail = self._apply_mark(message)
+        if error is not None:
+            return encode_message(StoreError(SCHEMA_VERSION, error, detail or ""), self.registry)
+        return encode_message(MarkFinalResult(SCHEMA_VERSION, status), self.registry)
+
+    def _apply_mark(self, message: MarkFinal) -> tuple[DayStatus | None, StoreErrorCode | None, str | None]:
         day = date.fromisoformat(message.trade_date)
+        self.finals.append(message)
         if day in self.final_errors:
-            error = StoreError(SCHEMA_VERSION, StoreErrorCode.STORAGE_FAILURE, "disk full")
-            return encode_message(error, self.registry)
+            return None, StoreErrorCode.STORAGE_FAILURE, "disk full"
         pair = (message.contract.symbol, message.contract.expiry)
         bars = self.bars_since_mark.pop(pair, 0)  # the day's bars are written just before its mark
         status = DayStatus.FINAL if bars and day not in self.empty_days else DayStatus.FINAL_NO_DATA
         self._record_status(message.contract, day, status)
-        return encode_message(MarkFinalResult(SCHEMA_VERSION, status), self.registry)
+        return status, None, None
+
+    def _commit_batch(self, message: CommitBatch) -> bytes:
+        staged = self.staged.pop(message.batch_id, [])
+        marks = {
+            (mark.contract.symbol, mark.contract.expiry, mark.trade_date): mark for mark in message.marks
+        }
+        entries: list[BatchDayResult] = []
+        for stage in staged:
+            key = (stage.contract.symbol, stage.contract.expiry, stage.trade_date)
+            write = WriteBars(SCHEMA_VERSION, stage.contract, stage.fetch_record, stage.force, stage.bars)
+            self.writes.append(write)
+            pair = (stage.contract.symbol, stage.contract.expiry)
+            self.bars_since_mark[pair] = self.bars_since_mark.get(pair, 0) + len(stage.bars)
+            mark = marks.pop(key, None)
+            entries.append(self._batch_entry(stage.contract, stage.trade_date, len(stage.bars), mark))
+        for mark in marks.values():
+            entries.append(self._batch_entry(mark.contract, mark.trade_date, 0, mark))
+        self.generations += 1
+        result = CommitBatchResult(SCHEMA_VERSION, self.generations, entries)
+        return encode_message(result, self.registry)
+
+    def _batch_entry(
+        self, contract: ContractKey, day_str: str, inserted: int, mark: object | None
+    ) -> BatchDayResult:
+        status = None
+        error_code = None
+        error_detail = None
+        if mark is not None:
+            message = MarkFinal(SCHEMA_VERSION, mark.contract, mark.trade_date, mark.fetch_record)
+            status, error_code, error_detail = self._apply_mark(message)
+        zeros = FlagCounts(0, 0, 0, 0, 0, 0, 0)
+        return BatchDayResult(
+            contract=contract,
+            trade_date=day_str,
+            status=status,
+            error_code=error_code,
+            error_detail=error_detail,
+            inserted=inserted,
+            corrected=0,
+            unchanged=0,
+            flags=zeros,
+            calendar_mismatch=[],
+            forced=False,
+            generation=self.generations,
+        )
 
     def _record_status(self, key: ContractKey, day: date, status: DayStatus) -> None:
         pair = (key.symbol, key.expiry)

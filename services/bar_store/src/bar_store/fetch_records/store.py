@@ -12,25 +12,27 @@ from domain.expiry import Contract
 from bar_store.batch_write.models import FetchTime
 
 
+def row(contract: Contract, record: FetchRecord) -> dict[str, object]:
+    return {
+        "symbol": contract.symbol,
+        "expiry": contract.expiry,
+        "caller": record.caller,
+        "requested_start": record.requested_start,
+        "requested_end": record.requested_end,
+        "connection": record.connection,
+        "connected_before": record.connected_before,
+        "connected_after": record.connected_after,
+        "complete": record.complete,
+        "fetched_at": record.fetched_at,
+    }
+
+
 def append(
     rows: list[dict[str, object]],
     contract: Contract,
     record: FetchRecord,
 ) -> None:
-    rows.append(
-        {
-            "symbol": contract.symbol,
-            "expiry": contract.expiry,
-            "caller": record.caller,
-            "requested_start": record.requested_start,
-            "requested_end": record.requested_end,
-            "connection": record.connection,
-            "connected_before": record.connected_before,
-            "connected_after": record.connected_after,
-            "complete": record.complete,
-            "fetched_at": record.fetched_at,
-        }
-    )
+    rows.append(row(contract, record))
 
 
 def coverage(

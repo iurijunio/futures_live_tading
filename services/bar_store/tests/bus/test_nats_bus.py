@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 import pytest
 from bar_store.bus import nats_bus
 from contracts.subjects import (
+    BAR_STORE_BATCH,
     BAR_STORE_LAST_TS,
     BAR_STORE_MARK_FINAL,
     BAR_STORE_STATUS,
@@ -16,6 +17,7 @@ from support import ServiceBundle
 EXPECTED = (
     BAR_STORE_WRITE,
     BAR_STORE_MARK_FINAL,
+    BAR_STORE_BATCH,
     BAR_STORE_LAST_TS,
     BAR_STORE_STATUS,
 )

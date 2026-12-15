@@ -31,9 +31,12 @@ FLAG_NAMES = (
 @dataclass(slots=True)
 class WritePlan:
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(FLAG_NAMES, 0))
+    day_flags: dict[date, dict[str, int]] = field(default_factory=dict)
     mismatches: list[MessageCalendarMismatch] = field(default_factory=list)
+    day_mismatches: dict[date, list[MessageCalendarMismatch]] = field(default_factory=dict)
     days: dict[date, dict[str, int | None]] = field(default_factory=dict)
     inserted: dict[int, MinuteRange] = field(default_factory=dict)
+    inserted_by_day: dict[date, list[MinuteRange]] = field(default_factory=dict)
     changed_days: set[date] = field(default_factory=set)
     updates: StateUpdates = field(default_factory=StateUpdates)
 
@@ -54,6 +57,7 @@ class ApplyRequest:
     flags: tuple[str, ...]
     mismatch: object
     now: datetime
+    day: date
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,8 +77,7 @@ def apply_one(
     plan: WritePlan,
 ) -> None:
     ctx, bar = request.ctx, request.bar
-    found = index.get(bar.ts)
-    old, old_path = found if found is not None else (None, None)
+    old = index.get(bar.ts)
     values = BarValues.from_message(bar)
     operation: Literal["inserted", "corrected", "unchanged"]
     if old is None:
@@ -83,7 +86,7 @@ def apply_one(
         operation = "unchanged"
     else:
         operation = "corrected"
-    day = trade_date(bar.ts, ctx.schedule)
+    day = request.day
     if operation == "unchanged":
         unchanged = CountRequest(ctx, bar, [], None, "unchanged", day)
         count(plan, unchanged)
@@ -93,24 +96,26 @@ def apply_one(
         log = updates.appended.setdefault(TableName.CORRECTIONS, [])
         corrections.append(log, ctx.contract, old, values, request.now)
         assigned.append("corrected")
-    updates.add_bar(bar_row(bar, assigned, request.now, day), old_path)
+    updates.add_bar(bar_row(bar, assigned, request.now, day))
     count(plan, CountRequest(ctx, bar, assigned, request.mismatch, operation, day))
 
 
 def count(plan: WritePlan, request: CountRequest) -> None:
     ctx, bar, flags = request.ctx, request.bar, request.flags
+    day_flags = plan.day_flags.setdefault(request.day, dict.fromkeys(FLAG_NAMES, 0))
     for flag in flags:
         if flag in plan.counts:
             plan.counts[flag] += 1
+            day_flags[flag] += 1
     if request.mismatch is not None:
         row = str(getattr(request.mismatch, "row_key", request.mismatch))
-        plan.mismatches.append(
-            MessageCalendarMismatch(
-                ts=bar.ts,
-                calendar_file=holiday_file(ctx.holidays.group),
-                row_key=row,
-            )
+        mismatch = MessageCalendarMismatch(
+            ts=bar.ts,
+            calendar_file=holiday_file(ctx.holidays.group),
+            row_key=row,
         )
+        plan.mismatches.append(mismatch)
+        plan.day_mismatches.setdefault(request.day, []).append(mismatch)
     counts: dict[str, int | None] = plan.days.setdefault(
         request.day,
         {
@@ -130,9 +135,9 @@ def count(plan: WritePlan, request: CountRequest) -> None:
     if request.operation != "unchanged":
         plan.changed_days.add(request.day)
         if request.operation == "inserted":
-            plan.inserted[bar.ts] = MinuteRange(
-                bar_datetime(bar.ts), bar_datetime(bar.ts) + timedelta(minutes=1)
-            )
+            minute_range = MinuteRange(bar_datetime(bar.ts), bar_datetime(bar.ts) + timedelta(minutes=1))
+            plan.inserted[bar.ts] = minute_range
+            plan.inserted_by_day.setdefault(request.day, []).append(minute_range)
 
 
 def add_empty_day(plan: WritePlan, batch: BatchRecord) -> None:

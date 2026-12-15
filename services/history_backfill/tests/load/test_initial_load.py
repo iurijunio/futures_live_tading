@@ -39,6 +39,7 @@ class RunOptions:
     empty_days: frozenset[date] = frozenset()
     final_errors: frozenset[date] = frozenset()
     publisher: AlertPublisher | None = None
+    bus: LoadBus | None = None
 
 
 def contracts(reference: ReferenceData) -> dict[str, Contract]:
@@ -67,7 +68,7 @@ def run_load(
     options: RunOptions | None = None,
 ) -> tuple[LoadBus, SessionFetcher]:
     options = options or RunOptions()
-    bus = LoadBus(
+    bus = options.bus or LoadBus(
         reference.registry,
         statuses,
         page_size=options.page_size,

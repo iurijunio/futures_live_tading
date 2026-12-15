@@ -114,6 +114,11 @@ class LoadPlanner:
                 return
             end = first - timedelta(days=1)
 
+    def has_session(self, symbol: str, day: date) -> bool:
+        reference = self.windows.reference
+        group = reference.registry.get(symbol).calendar_group
+        return bool(expected_minutes(day, reference.calendar_groups[group]))
+
     def history_span(self, contract: Contract) -> tuple[date, date]:
         """The range where the store would hold this contract's bars, up to today or its expiry."""
         return self.windows.history_start(contract), min(contract.last_minute.date(), self.today())

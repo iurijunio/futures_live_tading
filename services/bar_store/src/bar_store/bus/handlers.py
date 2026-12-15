@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from contracts.bar_store import (
+    CommitBatch,
     LastTs,
     MarkFinal,
+    StageBars,
     StatusReport,
     StoreError,
     WriteBars,
@@ -55,6 +57,18 @@ class BusHandlers:
             if not isinstance(message, MarkFinal):
                 raise WriteError(StoreErrorCode.INVALID_BAR, "bar_store.mark_final expects mark_final")
             return encode_message(self.writer.mark_final(message), registry)
+        except REPLY_ERRORS as exc:
+            return self._error(exc)
+
+    def batch(self, payload: bytes) -> bytes:
+        registry = self.writer.reference.registry
+        try:
+            message = decode_message(payload, registry)
+            if isinstance(message, StageBars):
+                return encode_message(self.writer.stage_bars(message), registry)
+            if isinstance(message, CommitBatch):
+                return encode_message(self.writer.commit_batch(message), registry)
+            raise WriteError(StoreErrorCode.INVALID_BAR, "bar_store.batch expects stage_bars or commit_batch")
         except REPLY_ERRORS as exc:
             return self._error(exc)
 

@@ -10,8 +10,16 @@ from backfill_support import bar, make_market, status_day, status_result, write_
 from bridge_client import BridgeClientError, BridgeEvent
 from contracts.alerts import BackfillAlert, decode_alert
 from contracts.bar_store import (
+    SCHEMA_VERSION,
+    BatchDayResult,
+    CommitBatch,
+    CommitBatchResult,
+    ContractKey,
+    FlagCounts,
     MarkFinal,
     MarkFinalResult,
+    StageBars,
+    StageBarsResult,
     StatusDay,
     StatusReport,
     StoreError,
@@ -186,6 +194,8 @@ class DailyBus:
         self.published: list[tuple[str, BackfillAlert]] = []
         self.failures = 0
         self.connect_calls = 0
+        self.staged: dict[str, list[StageBars]] = {}
+        self.generations = 0
 
     async def connect(self) -> None:
         self.connect_calls += 1
@@ -225,17 +235,71 @@ class DailyBus:
             return encode_message(write_result(inserted=len(message.bars)), self.registry)
         if isinstance(message, MarkFinal):
             return self._final(message)
+        if isinstance(message, StageBars):
+            self.staged.setdefault(message.batch_id, []).append(message)
+            result = StageBarsResult(SCHEMA_VERSION, message.batch_id, len(message.bars))
+            return encode_message(result, self.registry)
+        if isinstance(message, CommitBatch):
+            return self._commit_batch(message)
         raise AssertionError(f"unexpected store subject: {subject}")
 
     async def publish(self, subject: str, payload: bytes) -> None:
         self.published.append((subject, decode_alert(payload)))
 
     def _final(self, message: MarkFinal) -> bytes:
+        status, error_code, detail = self._apply_mark(message)
+        if error_code is not None:
+            return encode_message(StoreError(1, error_code, detail or ""), self.registry)
+        return encode_message(MarkFinalResult(1, status or DayStatus.FINAL), self.registry)
+
+    def _apply_mark(self, message: MarkFinal) -> tuple[DayStatus | None, StoreErrorCode | None, str | None]:
         if len(self.finals) in self.options.final_error_calls:
-            error = StoreError(1, StoreErrorCode.STORAGE_FAILURE, "disk full")
-            return encode_message(error, self.registry)
+            return None, StoreErrorCode.STORAGE_FAILURE, "disk full"
         self.finals.append(message)
-        return encode_message(MarkFinalResult(1, DayStatus.FINAL), self.registry)
+        return DayStatus.FINAL, None, None
+
+    def _commit_batch(self, message: CommitBatch) -> bytes:
+        staged = self.staged.pop(message.batch_id, [])
+        marks = {
+            (mark.contract.symbol, mark.contract.expiry, mark.trade_date): mark for mark in message.marks
+        }
+        entries: list[BatchDayResult] = []
+        for stage in staged:
+            key = (stage.contract.symbol, stage.contract.expiry, stage.trade_date)
+            write = WriteBars(SCHEMA_VERSION, stage.contract, stage.fetch_record, stage.force, stage.bars)
+            self.writes.append(write)
+            mark = marks.pop(key, None)
+            entries.append(self._batch_entry(stage.contract, stage.trade_date, len(stage.bars), mark))
+        for mark in marks.values():
+            entries.append(self._batch_entry(mark.contract, mark.trade_date, 0, mark))
+        self.generations += 1
+        result = CommitBatchResult(SCHEMA_VERSION, self.generations, entries)
+        return encode_message(result, self.registry)
+
+    def _batch_entry(
+        self, contract: ContractKey, day_str: str, inserted: int, mark: object | None
+    ) -> BatchDayResult:
+        status = None
+        error_code = None
+        error_detail = None
+        if mark is not None:
+            message = MarkFinal(1, mark.contract, mark.trade_date, mark.fetch_record)
+            status, error_code, error_detail = self._apply_mark(message)
+        zeros = FlagCounts(0, 0, 0, 0, 0, 0, 0)
+        return BatchDayResult(
+            contract=contract,
+            trade_date=day_str,
+            status=status,
+            error_code=error_code,
+            error_detail=error_detail,
+            inserted=inserted,
+            corrected=0,
+            unchanged=0,
+            flags=zeros,
+            calendar_mismatch=[],
+            forced=False,
+            generation=self.generations,
+        )
 
 
 TEST_FLOORS = (("TSTA", "2026-01-01"), ("TSTB", "2026-01-01"), ("ZZZZ", "2026-01-01"))

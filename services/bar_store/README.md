@@ -26,6 +26,8 @@ lines on stdout.
 - `storage.manifest_retries` and `storage.manifest_retry_delay` - retry settings for replacing the
   manifest on Windows.
 - `storage.lock_timeout` - seconds to wait for another instance's lock.
+- `storage.staged_batch_timeout_seconds` - seconds a staged or completed batch is kept in memory;
+  a batch not committed in time is dropped and logged as `batch_dropped`.
 - `bus.nats_url` - NATS endpoint; the local server is described in `infra/nats/README.md`.
 
 An alternative config can be passed to `bar_store.main.run(path)`.
@@ -39,8 +41,20 @@ Errors are a typed `StoreError` reply.
 |---|---|---|
 | `bar_store.write` | `WriteBars` | `WriteResult` |
 | `bar_store.mark_final` | `MarkFinal` | `MarkFinalResult` |
+| `bar_store.batch` | `StageBars` / `CommitBatch` | `StageBarsResult` / `CommitBatchResult` |
 | `bar_store.last_ts` | `LastTs` | `LastTsResult` |
 | `bar_store.status` | `StatusReport` | `StatusReportResult` |
+
+`bar_store.batch` stages the day writes of one history request (`StageBars`) and commits them,
+together with their final marks (`CommitBatch`), in one generation. Every day gets its own result;
+a rejected day does not reject the others. Staging the same batch, contract and day again replaces
+that day's bars; committing the same batch again returns the committed result without a new commit.
+An expired or unknown batch returns `unknown_batch`, never success.
+
+The manifest and all files use storage version 2: bars stay one file per symbol-year and the small
+tables are grouped by contract (`fetch_records/<symbol>/<expiry>/...`, etc.), so a commit rewrites
+only the touched groups. A version 1 store (one bar file per day, flat small tables) opens without a
+manual step: startup migrates it to version 2 and keeps its bars.
 
 `bar_store.last_ts` returns the greatest stored `ts` for one contract, or `null`. `bar_store.status`
 returns each trading day in date order with its status, kind, reason, calendar row when one applies,

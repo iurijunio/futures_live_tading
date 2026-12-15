@@ -5,8 +5,12 @@ from typing import Protocol, cast
 
 import msgspec
 from contracts.bar_store import (
+    CommitBatch,
+    CommitBatchResult,
     MarkFinal,
     MarkFinalResult,
+    StageBars,
+    StageBarsResult,
     StatusDay,
     StatusReport,
     StatusReportResult,
@@ -17,7 +21,7 @@ from contracts.bar_store import (
     decode_message,
     encode_message,
 )
-from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
+from contracts.subjects import BAR_STORE_BATCH, BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
 from domain.registry import Registry
 
 from history_backfill.store.errors import (
@@ -44,6 +48,12 @@ class StoreClient:
 
     async def mark_final(self, message: MarkFinal) -> MarkFinalResult:
         return await self._request(BAR_STORE_MARK_FINAL, message, MarkFinalResult)
+
+    async def stage_bars(self, message: StageBars) -> StageBarsResult:
+        return await self._request(BAR_STORE_BATCH, message, StageBarsResult)
+
+    async def commit_batch(self, message: CommitBatch) -> CommitBatchResult:
+        return await self._request(BAR_STORE_BATCH, message, CommitBatchResult)
 
     async def status(self, message: StatusReport) -> StatusReportResult:
         first = date.fromisoformat(message.first_trade_date)

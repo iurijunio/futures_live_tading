@@ -28,6 +28,7 @@ from contracts.bar_store import (
 from contracts.bars import BarMessage
 from contracts.reference import load_reference
 from contracts.subjects import (
+    BAR_STORE_BATCH,
     BAR_STORE_LAST_TS,
     BAR_STORE_MARK_FINAL,
     BAR_STORE_STATUS,
@@ -69,6 +70,8 @@ class FakeBus:
             return self.handlers.write(payload)
         if subject == BAR_STORE_MARK_FINAL:
             return self.handlers.mark_final(payload)
+        if subject == BAR_STORE_BATCH:
+            return self.handlers.batch(payload)
         if subject == BAR_STORE_LAST_TS:
             return self.handlers.last_ts(payload)
         if subject == BAR_STORE_STATUS:

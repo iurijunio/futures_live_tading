@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 import nats
 from contracts.subjects import (
+    BAR_STORE_BATCH,
     BAR_STORE_LAST_TS,
     BAR_STORE_MARK_FINAL,
     BAR_STORE_STATUS,
@@ -32,11 +33,18 @@ class NatsBus:
         self.client = client
         await client.subscribe(BAR_STORE_WRITE, cb=self._on_write)
         await client.subscribe(BAR_STORE_MARK_FINAL, cb=self._on_mark_final)
+        await client.subscribe(BAR_STORE_BATCH, cb=self._on_batch)
         await client.subscribe(BAR_STORE_LAST_TS, cb=self._on_last_ts)
         await client.subscribe(BAR_STORE_STATUS, cb=self._on_status)
         log_event(
             "bus_connected",
-            subjects=[BAR_STORE_WRITE, BAR_STORE_MARK_FINAL, BAR_STORE_LAST_TS, BAR_STORE_STATUS],
+            subjects=[
+                BAR_STORE_WRITE,
+                BAR_STORE_MARK_FINAL,
+                BAR_STORE_BATCH,
+                BAR_STORE_LAST_TS,
+                BAR_STORE_STATUS,
+            ],
         )
         try:
             while True:
@@ -50,6 +58,9 @@ class NatsBus:
 
     async def _on_mark_final(self, message: Msg) -> None:
         await self._reply(message, self.handlers.mark_final)
+
+    async def _on_batch(self, message: Msg) -> None:
+        await self._reply(message, self.handlers.batch)
 
     async def _on_last_ts(self, message: Msg) -> None:
         await self._reply(message, self.handlers.last_ts)

@@ -4,7 +4,6 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from urllib.parse import quote
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -16,6 +15,7 @@ from domain.bars import to_ns
 from bar_store.batch_write.context import batch_minutes
 from bar_store.batch_write.models import ContractContext
 from bar_store.storage import BarStore
+from bar_store.storage.generation_writer import GroupedBars, GroupedTable
 
 NS_FIELDS: dict[TableName, tuple[str, ...]] = {
     TableName.BARS: ("ts", "written_at"),
@@ -26,164 +26,153 @@ NS_FIELDS: dict[TableName, tuple[str, ...]] = {
     TableName.KNOWN_GAPS: ("start", "end", "recorded_at", "filled_at"),
 }
 BarKey = tuple[str, int]
+ContractKey = tuple[str, str]
 RowKey = tuple[str, str, int]
-
-
-def _empty_small() -> dict[TableName, pa.Table]:
-    return {
-        table: pa.Table.from_pylist([], schema=TABLE_SCHEMAS[table])
-        for table in TABLE_NAMES
-        if table is not TableName.BARS
-    }
-
-
-def bar_path(symbol: str, year: int, generation: int) -> str:
-    return f"symbol={quote(symbol, safe='')}/year={year:04d}/bars-{generation:012d}.parquet"
+DayRows = dict[date, tuple[dict[str, object], ...]]
 
 
 @dataclass(slots=True)
 class StateUpdates:
     bars: dict[BarKey, list[dict[str, object]]] = field(default_factory=dict)
-    replacements: dict[str, list[dict[str, object]]] = field(default_factory=dict)
     appended: dict[TableName, list[dict[str, object]]] = field(default_factory=dict)
-    replaced: dict[TableName, list[dict[str, object]]] = field(default_factory=dict)
+    small: dict[TableName, dict[ContractKey, list[dict[str, object]]]] = field(default_factory=dict)
 
     def add_bar(self, row: dict[str, object], old_path: str | None = None) -> None:
-        if old_path is not None:
-            self.replacements.setdefault(old_path, []).append(row)
-            return
+        del old_path  # bar files are always written whole per symbol-year
         key = (str(row["symbol"]), row["trade_date"].year)
         self.bars.setdefault(key, []).append(row)
 
     def append(self, table: TableName, row: dict[str, object]) -> None:
         self.appended.setdefault(table, []).append(row)
 
-    def replace(self, table: TableName, rows: Sequence[dict[str, object]]) -> None:
-        self.replaced[table] = list(rows)
+    def put(self, table: TableName, contract: ContractKey, rows: Sequence[dict[str, object]]) -> None:
+        self.small.setdefault(table, {})[contract] = list(rows)
+
+    def rows(self, table: TableName, contract: ContractKey, state: TableState) -> list[dict[str, object]]:
+        current = self.small.get(table, {}).get(contract)
+        if current is not None:
+            return current
+        return list(state.contract_rows(table, contract))
 
     @property
     def changed(self) -> bool:
-        return bool(self.bars or self.replacements or self.appended or self.replaced)
+        return bool(self.bars or any(self.appended.values()) or self.small)
 
 
 @dataclass(slots=True)
 class BarIndex:
-    table: pa.Table
-    positions: dict[int, int]
-    paths: dict[int, str | None]
+    rows: dict[int, dict[str, object]]
 
-    def get(self, ts: int) -> tuple[dict[str, object], str | None] | None:
-        position = self.positions.get(ts)
-        if position is None:
-            return None
-        row = rows(self.table.slice(position, 1), TableName.BARS)[0]
-        return row, self.paths.get(ts)
+    def get(self, ts: int) -> dict[str, object] | None:
+        return self.rows.get(ts)
 
 
 @dataclass(slots=True)
 class TableState:
-    """Arrow tables behind one generation; a commit writes only the touched delta files."""
+    """In-memory view of the current generation; commits write only touched groups."""
 
     bars: dict[BarKey, pa.Table] = field(default_factory=dict)
-    small: dict[TableName, pa.Table] = field(default_factory=_empty_small)
+    small: dict[TableName, dict[ContractKey, tuple[dict[str, object], ...]]] = field(default_factory=dict)
     dirty_bars: set[BarKey] = field(default_factory=set)
-    dirty_tables: set[TableName] = field(default_factory=set)
-    indexes: dict[tuple[str, str], BarIndex] = field(default_factory=dict, repr=False)
-    files: dict[str, pa.Table] = field(default_factory=dict, repr=False)
-    row_paths: dict[RowKey, str | None] = field(default_factory=dict, repr=False)
-    pending: dict[BarKey, pa.Table] = field(default_factory=dict, repr=False)
-    corrections: dict[str, pa.Table] = field(default_factory=dict, repr=False)
+    dirty_small: dict[TableName, set[ContractKey]] = field(default_factory=dict)
+    contract_bar_keys: dict[ContractKey, set[BarKey]] = field(default_factory=dict, repr=False)
+    contract_days: dict[ContractKey, DayRows] = field(default_factory=dict, repr=False)
+    bar_rows: dict[ContractKey, dict[int, dict[str, object]]] = field(default_factory=dict, repr=False)
 
     @classmethod
     def load(cls, store: BarStore) -> TableState:
         manifest = store.current()
         data_dir = store.config.data_dir
         bars: dict[BarKey, pa.Table] = {}
-        files: dict[str, pa.Table] = {}
-        row_paths: dict[RowKey, str | None] = {}
+        contract_bar_keys: dict[ContractKey, set[BarKey]] = {}
         for path in manifest.tables[TableName.BARS]:
             values = pq.ParquetFile(data_dir / path).read()
-            files[path] = values
             if values.num_rows == 0:
                 continue
             symbol = str(values["symbol"][0].as_py())
             year = values["trade_date"][0].as_py().year
             key = (symbol, year)
             bars[key] = values if key not in bars else pa.concat_tables((bars[key], values))
-            for row in rows(values, TableName.BARS):
-                row_paths[(str(row["symbol"]), str(row["expiry"]), int(row["ts"]))] = path
-        small: dict[TableName, pa.Table] = {}
+            for expiry in pc.unique(values["expiry"]).to_pylist():
+                if expiry is not None:
+                    contract_bar_keys.setdefault((symbol, str(expiry)), set()).add(key)
+        small: dict[TableName, dict[ContractKey, tuple[dict[str, object], ...]]] = {}
         for table in TABLE_NAMES:
             if table is TableName.BARS:
                 continue
-            groups = [pq.ParquetFile(data_dir / path).read() for path in manifest.tables[table]]
-            small[table] = (
-                pa.concat_tables(groups) if groups else pa.Table.from_pylist([], TABLE_SCHEMAS[table])
-            )
-        return cls(bars=bars, small=small, files=files, row_paths=row_paths)
+            groups: dict[ContractKey, list[dict[str, object]]] = {}
+            for path in manifest.tables[table]:
+                values = pq.ParquetFile(data_dir / path).read()
+                for row in rows(values, table):
+                    key = (str(row["symbol"]), str(row["expiry"]))
+                    groups.setdefault(key, []).append(row)
+            small[table] = {key: tuple(items) for key, items in groups.items()}
+        return cls(bars=bars, small=small, contract_bar_keys=contract_bar_keys)
 
     def staged(self, updates: StateUpdates) -> TableState:
         bars = dict(self.bars)
-        files = dict(self.files)
-        row_paths = dict(self.row_paths)
-        pending: dict[BarKey, pa.Table] = {}
-        corrections: dict[str, pa.Table] = {}
-        for key, rows in updates.bars.items():
-            bars[key] = _merge_rows(bars.get(key), rows)
-            pending[key] = _rows_table(rows)
-        for path, rows in updates.replacements.items():
-            corrected = _merge_rows(files.get(path), rows)
-            corrections[path] = corrected
-            files[path] = corrected
-        small = dict(self.small)
-        for table, rows in updates.appended.items():
-            if rows:
-                small[table] = _append_rows(small[table], table, rows)
-        for table, rows in updates.replaced.items():
-            small[table] = pa.Table.from_pylist(rows, schema=TABLE_SCHEMAS[table])
+        dirty_bars = self.dirty_bars | set(updates.bars)
+        for key, new_rows in updates.bars.items():
+            bars[key] = _merge_rows(bars.get(key), new_rows)
+        for contract, new_rows in _rows_by_contract(updates.bars).items():
+            self._ensure_contract(contract)
+            self._update_contract(contract, new_rows)
+        small, new_dirty_small = self._staged_small(updates)
+        dirty_small = {table: set(groups) for table, groups in self.dirty_small.items()}
+        for table, groups in new_dirty_small.items():
+            dirty_small.setdefault(table, set()).update(groups)
         return TableState(
             bars=bars,
             small=small,
-            dirty_bars=set(updates.bars),
-            dirty_tables=set(updates.appended) | set(updates.replaced),
-            files=files,
-            row_paths=row_paths,
-            pending=pending,
-            corrections=corrections,
+            dirty_bars=dirty_bars,
+            dirty_small=dirty_small,
+            contract_bar_keys=self.contract_bar_keys,
+            contract_days=self.contract_days,
+            bar_rows=self.bar_rows,
         )
 
-    def set_insert_paths(self, generation: int) -> None:
-        for key in self.dirty_bars:
-            path = bar_path(key[0], key[1], generation)
-            for normalized in rows(self.pending[key], TableName.BARS):
-                row_key = (
-                    str(normalized["symbol"]),
-                    str(normalized["expiry"]),
-                    int(normalized["ts"]),
-                )
-                self.row_paths[row_key] = path
+    def _staged_small(
+        self, updates: StateUpdates
+    ) -> tuple[
+        dict[TableName, dict[ContractKey, tuple[dict[str, object], ...]]],
+        dict[TableName, set[ContractKey]],
+    ]:
+        small = dict(self.small)
+        dirty: dict[TableName, set[ContractKey]] = {}
+        tables = set(updates.appended) | set(updates.small)
+        for table in tables:
+            groups = dict(self.small.get(table, {}))
+            pending = dirty.setdefault(table, set())
+            appended: dict[ContractKey, list[dict[str, object]]] = {}
+            for row in updates.appended.get(table, []):
+                key = (str(row["symbol"]), str(row["expiry"]))
+                appended.setdefault(key, []).append(normalize_row(dict(row), NS_FIELDS[table]))
+            for contract, new_rows in appended.items():
+                groups[contract] = (*groups.get(contract, ()), *new_rows)
+                pending.add(contract)
+            for contract, new_rows in updates.small.get(table, {}).items():
+                groups[contract] = tuple(normalize_row(dict(row), NS_FIELDS[table]) for row in new_rows)
+                pending.add(contract)
+            small[table] = groups
+        return small, dirty
 
-    def to_updates(self) -> dict[TableName, pa.Table]:
-        result: dict[TableName, pa.Table] = {}
+    def to_updates(self) -> dict[TableName, pa.Table | GroupedTable | GroupedBars]:
+        result: dict[TableName, pa.Table | GroupedTable | GroupedBars] = {}
         if self.dirty_bars:
-            result[TableName.BARS] = pa.concat_tables([self.pending[key] for key in sorted(self.dirty_bars)])
-        for table in self.dirty_tables:
-            result[table] = self.small[table]
+            result[TableName.BARS] = GroupedBars({key: self.bars[key] for key in sorted(self.dirty_bars)})
+        for table, groups in self.dirty_small.items():
+            result[table] = GroupedTable(
+                {contract: _small_table(table, self.small[table].get(contract, ())) for contract in groups}
+            )
         return result
 
-    def small_rows(self, table: TableName) -> list[dict[str, object]]:
-        return rows(self.small[table], table)
+    def contract_rows(self, table: TableName, contract: ContractKey) -> tuple[dict[str, object], ...]:
+        return self.small.get(table, {}).get(contract, ())
 
     def bar_index(self, symbol: str, expiry: str) -> BarIndex:
         key = (symbol, expiry)
-        if key in self.indexes:
-            return self.indexes[key]
-        table = self._contract_table(symbol, expiry)
-        values = pc.cast(table["ts"], pa.int64()).to_pylist()
-        paths = {value: self.row_paths.get((symbol, expiry, value)) for value in values}
-        positions = {value: index for index, value in enumerate(values)}
-        self.indexes[key] = BarIndex(table, positions, paths)
-        return self.indexes[key]
+        self._ensure_contract(key)
+        return BarIndex(self.bar_rows.get(key, {}))
 
     def context_rows(
         self,
@@ -192,66 +181,106 @@ class TableState:
         batch: Sequence[QualityBar],
         ctx: ContractContext,
     ) -> tuple[dict[str, object], ...]:
-        table = self._contract_table(symbol, expiry)
-        if table.num_rows == 0:
+        key = (symbol, expiry)
+        self._ensure_contract(key)
+        days = self.contract_days.get(key, {})
+        if not days:
             return ()
-        ordered = table.sort_by([("ts", "ascending")])
         checks = ctx.instrument.checks
-        tail_size = max(checks.outlier_window, checks.stale_minutes + 1)
-        parts = [ordered.slice(max(0, ordered.num_rows - tail_size))]
-        batch_days = sorted(batch_minutes(batch, ctx))
-        days = sorted(set(pc.unique(table["trade_date"]).to_pylist()))
+        dates = sorted(days)
         keep: set[date] = set()
-        for day in batch_days:
-            position = bisect_left(days, day)
-            keep.update(days[max(0, position - checks.volume_spike_days) : position])
-        if keep:
-            mask = pc.is_in(table["trade_date"], value_set=pa.array(sorted(keep), type=pa.date32()))
-            parts.append(table.filter(mask))
-        selected_rows: dict[int, dict[str, object]] = {}
-        for row in rows(pa.concat_tables(parts), TableName.BARS):
-            selected_rows[int(row["ts"])] = row
-        return tuple(selected_rows[key] for key in sorted(selected_rows))
+        for day in sorted(batch_minutes(batch, ctx)):
+            position = bisect_left(dates, day)
+            keep.update(dates[max(0, position - checks.volume_spike_days) : position])
+        tail_size = max(checks.outlier_window, checks.stale_minutes + 1)
+        tail_dates: list[date] = []
+        count = 0
+        for day in reversed(dates):
+            tail_dates.append(day)
+            count += len(days[day])
+            if count >= tail_size:
+                break
+        selected: dict[int, dict[str, object]] = {}
+        for day in keep | set(tail_dates):
+            for row in days[day]:
+                selected[int(row["ts"])] = row
+        return tuple(selected[ts] for ts in sorted(selected))
 
     def day_rows(self, symbol: str, expiry: str, day: date) -> tuple[dict[str, object], ...]:
-        table = self._contract_table(symbol, expiry)
-        mask = pc.equal(table["trade_date"], day)
-        return rows(table.filter(mask), TableName.BARS)
+        key = (symbol, expiry)
+        self._ensure_contract(key)
+        return self.contract_days.get(key, {}).get(day, ())
 
     def has_flags(self, symbol: str, expiry: str, ts: int) -> bool:
         found = self.bar_index(symbol, expiry).get(ts)
-        return bool(found and found[0]["flags"])
+        return bool(found and found["flags"])
 
-    def _contract_table(self, symbol: str, expiry: str) -> pa.Table:
-        groups: list[pa.Table] = []
-        for table in self.bars.values():
-            if table.num_rows == 0:
+    def _ensure_contract(self, key: ContractKey) -> None:
+        if key in self.contract_days:
+            return
+        days: dict[date, list[dict[str, object]]] = {}
+        by_ts: dict[int, dict[str, object]] = {}
+        for bar_key in self.contract_bar_keys.get(key, set()):
+            table = self.bars.get(bar_key)
+            if table is None or table.num_rows == 0:
                 continue
-            mask = pc.and_(pc.equal(table["symbol"], symbol), pc.equal(table["expiry"], expiry))
-            groups.append(table.filter(mask))
-        if not groups:
-            return pa.Table.from_pylist([], schema=TABLE_SCHEMAS[TableName.BARS])
-        return pa.concat_tables(groups).sort_by([("ts", "ascending")])
+            mask = pc.and_(pc.equal(table["symbol"], key[0]), pc.equal(table["expiry"], key[1]))
+            filtered = table.filter(mask)
+            if filtered.num_rows == 0:
+                continue
+            for row in rows(filtered, TableName.BARS):
+                days.setdefault(row["trade_date"], []).append(row)
+                by_ts[int(row["ts"])] = row
+        self.contract_days[key] = {
+            day: tuple(sorted(items, key=lambda item: int(item["ts"]))) for day, items in days.items()
+        }
+        self.bar_rows[key] = by_ts
+
+    def _update_contract(self, key: ContractKey, new_rows: Sequence[dict[str, object]]) -> None:
+        days = self.contract_days[key]
+        by_ts = self.bar_rows[key]
+        changed_days: dict[date, list[dict[str, object]]] = {}
+        for row in new_rows:
+            changed_days.setdefault(row["trade_date"], []).append(row)
+            by_ts[int(row["ts"])] = row
+        for day, day_rows in changed_days.items():
+            current = {int(row["ts"]): row for row in days.get(day, ())}
+            for row in day_rows:
+                current[int(row["ts"])] = row
+            days[day] = tuple(current[ts] for ts in sorted(current))
 
 
-def _rows_table(rows: Sequence[dict[str, object]]) -> pa.Table:
-    return pa.Table.from_pylist(rows, schema=TABLE_SCHEMAS[TableName.BARS])
+def _rows_by_contract(
+    updates: dict[BarKey, list[dict[str, object]]],
+) -> dict[ContractKey, list[dict[str, object]]]:
+    result: dict[ContractKey, list[dict[str, object]]] = {}
+    for bar_rows in updates.values():
+        for row in bar_rows:
+            contract = (str(row["symbol"]), str(row["expiry"]))
+            result.setdefault(contract, []).append(row)
+    return result
 
 
-def _append_rows(table: pa.Table, name: TableName, rows: Sequence[dict[str, object]]) -> pa.Table:
-    incoming = pa.Table.from_pylist(rows, schema=TABLE_SCHEMAS[name])
-    return pa.concat_tables((table, incoming), promote_options="default")
+def _small_table(table: TableName, values: Sequence[dict[str, object]]) -> pa.Table:
+    return pa.Table.from_pylist(list(values), schema=TABLE_SCHEMAS[table])
 
 
 def _merge_rows(table: pa.Table | None, rows: Sequence[dict[str, object]]) -> pa.Table:
-    incoming = _rows_table(rows)
+    incoming = pa.Table.from_pylist(rows, schema=TABLE_SCHEMAS[TableName.BARS])
     if table is None or table.num_rows == 0:
         return incoming.sort_by([("ts", "ascending")])
+    times = [int(row["ts"]) for row in rows]
+    first_existing = to_ns(table["ts"][0].as_py())
+    last_existing = to_ns(table["ts"][-1].as_py())
+    if min(times) > last_existing:
+        return pa.concat_tables((table, incoming))
+    if max(times) < first_existing:
+        return pa.concat_tables((incoming, table))
     expiries = {str(row["expiry"]) for row in rows}
-    times = pa.array([row["ts"] for row in rows], type=TABLE_SCHEMAS[TableName.BARS].field("ts").type)
+    ts_values = pa.array(times, type=TABLE_SCHEMAS[TableName.BARS].field("ts").type)
     keep = pa.array([True] * table.num_rows)
     for expiry in expiries:
-        duplicate = pc.and_(pc.equal(table["expiry"], expiry), pc.is_in(table["ts"], value_set=times))
+        duplicate = pc.and_(pc.equal(table["expiry"], expiry), pc.is_in(table["ts"], value_set=ts_values))
         keep = pc.and_(keep, pc.invert(duplicate))
     combined = pa.concat_tables((table.filter(keep), incoming))
     return combined.sort_by([("ts", "ascending")])

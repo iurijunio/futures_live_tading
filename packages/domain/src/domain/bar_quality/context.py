@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 
 from domain.bar_quality.models import MINUTES_PER_DAY, NS_PER_MINUTE, CalendarMismatch, QualityContext
 from domain.bars import EPOCH, NS_PER_MICROSECOND
@@ -15,8 +16,13 @@ def minute_of_day(ts: int) -> int:
     return (ts // NS_PER_MINUTE) % MINUTES_PER_DAY
 
 
+@lru_cache(maxsize=200_000)
+def _cached_trade_day(ts: int, schedule: object) -> date | None:
+    return trading_day(bar_datetime(ts), schedule)  # type: ignore[arg-type]
+
+
 def trade_day(ts: int, context: QualityContext) -> date | None:
-    return trading_day(bar_datetime(ts), context.schedule)
+    return _cached_trade_day(ts, context.schedule)
 
 
 def segment_key(ts: int, context: QualityContext) -> tuple[object, ...]:

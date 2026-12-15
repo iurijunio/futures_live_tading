@@ -30,6 +30,7 @@ from contracts.bars import BarMessage
 from contracts.reference import ReferenceData
 from contracts.subjects import ALERTS_HISTORY_BACKFILL
 from domain.bar_status import DayStatus
+from domain.bars import to_ns
 from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.day import DayBackfill, DayResult
 from history_backfill.fetch import FetchOutcome, FetchResult
@@ -313,6 +314,37 @@ def test_day_without_a_session_is_skipped_before_the_fetch(
 class FailingPublisher:
     async def publish(self, subject: str, payload: bytes) -> None:
         raise NoRespondersError("bus is down")
+
+
+def test_bar_after_the_expiry_minute_is_left_out_and_logged(
+    reference: ReferenceData, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bus = FakeBus(reference.registry)
+    contract = contract_for(reference)
+    expiry_day = contract.last_minute.date()
+    start, _end = session_bounds(reference, expiry_day)
+    valid = bars_from(start, 3)
+    late = bar(to_ns(contract.last_minute) + NS_PER_MINUTE)
+    fetcher = make_fetcher(reference, (*valid, late), day=expiry_day)
+    bus.reply_with(write_result(inserted=len(valid)), MarkFinalResult(1, DayStatus.FINAL))
+
+    result = run_day(reference, fetcher, bus, RunOptions(day=expiry_day))
+
+    messages = decode_requests(bus, reference.registry)
+    writes = [item for item in messages if isinstance(item, WriteBars)]
+    finals = [item for item in messages if isinstance(item, MarkFinal)]
+    assert len(writes) == 1
+    assert [item.ts for item in writes[0].bars] == [item.ts for item in valid]
+    assert len(finals) == 1
+    assert result.status is DayStatus.FINAL
+    entries = logs(capsys)
+    assert any(
+        item["event"] == "bars_left_out"
+        and item["count"] == 1
+        and item["first_ts"] == late.ts
+        and item["trade_date"] == expiry_day.isoformat()
+        for item in entries
+    )
 
 
 def test_failed_alert_publish_keeps_the_store_error(

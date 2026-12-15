@@ -8,9 +8,7 @@ from pathlib import Path
 from backfill_support import client_config, status_day, status_result, windows_for
 from bridge_client import BridgeClient, FakeBridge, FakeConfig
 from contracts.bar_store import (
-    SCHEMA_VERSION,
     MarkFinal,
-    MarkFinalResult,
     MinuteStatusRange,
     StatusDay,
     StatusReport,
@@ -104,14 +102,13 @@ class DomainLoadBus(LoadBus):
         )
         return encode_message(status_result([self._status_day(contract, day) for day in days]), self.registry)
 
-    def _final(self, message: MarkFinal) -> bytes:
+    def _apply_mark(self, message: MarkFinal) -> tuple[DayStatus | None, object | None, str | None]:
         self.finals.append(message)
         key = message.contract
         day = date.fromisoformat(message.trade_date)
         self.marked.add((key.symbol, key.expiry, day))
         contract = contract_for(self.reference, key.symbol, key.expiry)
-        status = self._status_day(contract, day).status
-        return encode_message(MarkFinalResult(SCHEMA_VERSION, status), self.registry)
+        return self._status_day(contract, day).status, None, None
 
     def _status_day(self, contract: Contract, day: date) -> StatusDay:
         schedule, holidays = calendar_of(self.reference, contract.symbol)

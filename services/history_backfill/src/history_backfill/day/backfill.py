@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -8,9 +9,13 @@ from contracts.alerts import AlertKind
 from contracts.bar_store import (
     MAX_BARS_PER_BATCH,
     SCHEMA_VERSION,
+    BatchDayResult,
+    BatchMark,
+    CommitBatch,
     ContractKey,
     FetchRecord,
     MarkFinal,
+    StageBars,
     StatusReport,
     StoreErrorCode,
     WriteBars,
@@ -63,6 +68,34 @@ class DayResult:
     reported: bool = False  # an alert for this day was already published by the run that produced it
 
 
+@dataclass(frozen=True, slots=True)
+class DayInput:
+    trade_date: date
+    result: FetchResult
+    span: tuple[int, int]
+
+
+@dataclass(slots=True)
+class _DayInfo:
+    index: int
+    item: DayInput
+    bars: tuple[BarMessage, ...]
+    filtered: FetchResult
+    reason: str | None
+
+
+@dataclass(slots=True)
+class _BatchContext:
+    key: ContractKey
+    schedule: WeeklySchedule
+    holidays: HolidayTable
+    batch_id: str
+    staged: set[int]
+    mark_days: set[int]
+    marks: list[BatchMark]
+    info: dict[int, _DayInfo]
+
+
 class DayBackfill:
     """Fetches one contract-day, writes its bars and marks it final when allowed."""
 
@@ -112,22 +145,148 @@ class DayBackfill:
             if result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
                 await self._report_unknown_contract(key, day)
                 return DayResult(trade_date, unknown_open=self._trading_now(contract), reported=True)
-            await self._write(key, day, result.bars, record)
+            bars, dropped = _filter_life(contract, result.bars)
+            if dropped:
+                _log_left_out(key, day, dropped)
+            filtered = FetchResult(bars, result.outcome)
+            await self._write(key, day, bars, record)
             reason = self._final_reason(result, close)
             if reason is not None:
-                log_event(
-                    "day_skipped",
-                    contract=_fields(key),
-                    trade_date=day,
-                    reason=reason,
-                )
+                log_event("day_skipped", contract=_fields(key), trade_date=day, reason=reason)
                 return DayResult(trade_date)
             marked = await self.store.mark_final(MarkFinal(SCHEMA_VERSION, key, day, record))
             log_event("day_final", contract=_fields(key), trade_date=day, status=marked.status.value)
-            return DayResult(trade_date, marked.status, empty=_answered_empty(result))
+            return DayResult(trade_date, marked.status, empty=_answered_empty(filtered))
         except StoreReplyError as exc:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
+
+    async def settle_many(self, contract: Contract, days: Sequence[DayInput]) -> list[DayResult]:
+        """Stores all days of one request in one commit, reporting each day on its own."""
+        results: list[DayResult | None] = [None] * len(days)
+        schedule, holidays = self._calendar(contract)
+        context = _BatchContext(
+            ContractKey(contract.symbol, contract.expiry),
+            schedule,
+            holidays,
+            uuid.uuid4().hex,
+            set(),
+            set(),
+            [],
+            {},
+        )
+        for index, item in enumerate(days):
+            if await self._prepare_day(contract, context, index, item, results):
+                break
+        if context.staged or context.marks:
+            try:
+                reply = await self.store.commit_batch(
+                    CommitBatch(SCHEMA_VERSION, context.batch_id, context.marks)
+                )
+            except StoreReplyError as exc:
+                if exc.code is not StoreErrorCode.UNKNOWN_BATCH:
+                    raise
+                await self._drop_unknown_batch(context, results, exc)
+            else:
+                by_day = {entry.trade_date: entry for entry in reply.days}
+                for index, info in context.info.items():
+                    if index in context.staged or index in context.mark_days:
+                        results[index] = await self._finish_day(context, info, by_day)
+        for index, item in enumerate(days):
+            if results[index] is None:
+                results[index] = self._finish_without_store(context, index, item)
+        return [result for result in results if result is not None]
+
+    async def _prepare_day(
+        self,
+        contract: Contract,
+        context: _BatchContext,
+        index: int,
+        item: DayInput,
+        results: list[DayResult | None],
+    ) -> bool:
+        day_str = item.trade_date.isoformat()
+        record = self._fetch_record(item.result, *item.span)
+        if item.result.outcome.unknown_contract and await self._unknown_is_contradicted(contract):
+            await self._report_unknown_contract(context.key, day_str)
+            unknown_open = self._trading_now(contract)
+            results[index] = DayResult(item.trade_date, unknown_open=unknown_open, reported=True)
+            return unknown_open
+        bars, dropped = _filter_life(contract, item.result.bars)
+        if dropped:
+            _log_left_out(context.key, day_str, dropped)
+        filtered = FetchResult(bars, item.result.outcome)
+        close = session_close(item.trade_date, context.schedule, context.holidays)
+        reason = self._final_reason(item.result, close)
+        context.info[index] = _DayInfo(index, item, bars, filtered, reason)
+        if bars:
+            message = StageBars(
+                SCHEMA_VERSION, context.batch_id, day_str, context.key, record, False, list(bars)
+            )
+            await self.store.stage_bars(message)
+            context.staged.add(index)
+        if reason is None:
+            context.marks.append(BatchMark(context.key, day_str, record))
+            context.mark_days.add(index)
+        return False
+
+    async def _drop_unknown_batch(
+        self,
+        context: _BatchContext,
+        results: list[DayResult | None],
+        exc: StoreReplyError,
+    ) -> None:
+        for index in sorted(context.staged | context.mark_days):
+            info = context.info.get(index)
+            if info is None:
+                continue
+            day_str = info.item.trade_date.isoformat()
+            log_event(
+                "batch_unknown",
+                contract=_fields(context.key),
+                trade_date=day_str,
+                batch_id=context.batch_id,
+                code=exc.code.value,
+                detail=exc.detail,
+            )
+            await self._report_store_failure(context.key, day_str, exc.code, exc.detail)
+            results[index] = DayResult(info.item.trade_date, error=exc.code)
+
+    async def _finish_day(
+        self, context: _BatchContext, info: _DayInfo, by_day: dict[str, BatchDayResult]
+    ) -> DayResult:
+        day_str = info.item.trade_date.isoformat()
+        entry = by_day.get(day_str)
+        if entry is None:
+            raise StoreReplyError(StoreErrorCode.STORAGE_FAILURE, f"no store result for {day_str}")
+        was_staged = info.index in context.staged
+        counts = entry.inserted + entry.corrected + entry.unchanged
+        if entry.error_code is not None:
+            if (was_staged and counts > 0) or not was_staged:
+                log_event(
+                    "day_written", contract=_fields(context.key), trade_date=day_str, bars=len(info.bars)
+                )
+            await self._report_store_failure(context.key, day_str, entry.error_code, entry.error_detail or "")
+            return DayResult(info.item.trade_date, error=entry.error_code)
+        log_event("day_written", contract=_fields(context.key), trade_date=day_str, bars=len(info.bars))
+        if info.reason is not None:
+            log_event("day_skipped", contract=_fields(context.key), trade_date=day_str, reason=info.reason)
+            return DayResult(info.item.trade_date)
+        if entry.status is not None:
+            log_event(
+                "day_final", contract=_fields(context.key), trade_date=day_str, status=entry.status.value
+            )
+        return DayResult(info.item.trade_date, entry.status, empty=_answered_empty(info.filtered))
+
+    def _finish_without_store(self, context: _BatchContext, index: int, item: DayInput) -> DayResult:
+        info = context.info.get(index)
+        if info is None:
+            return DayResult(item.trade_date)
+        day_str = item.trade_date.isoformat()
+        log_event("day_written", contract=_fields(context.key), trade_date=day_str, bars=len(info.bars))
+        if info.reason is not None:
+            log_event("day_skipped", contract=_fields(context.key), trade_date=day_str, reason=info.reason)
+        return DayResult(item.trade_date, empty=_answered_empty(info.filtered))
 
     async def pending_before(self, contract: Contract, day: date) -> list[date]:
         """Closed days before `day` that the store reports as not final, newest first.
@@ -214,15 +373,18 @@ class DayBackfill:
         return None
 
     async def _report_store_error(self, key: ContractKey, day: str, exc: StoreReplyError) -> None:
-        detail = f"{exc.code.value}: {exc.detail}"
-        kind = (
-            AlertKind.FINAL_DAY_GUARD if exc.code is StoreErrorCode.FINAL_DAY_GUARD else AlertKind.STORE_ERROR
-        )
+        await self._report_store_failure(key, day, exc.code, exc.detail)
+
+    async def _report_store_failure(
+        self, key: ContractKey, day: str, code: StoreErrorCode, code_detail: str
+    ) -> None:
+        detail = f"{code.value}: {code_detail}"
+        kind = AlertKind.FINAL_DAY_GUARD if code is StoreErrorCode.FINAL_DAY_GUARD else AlertKind.STORE_ERROR
         log_event(
             kind.value,
             contract=_fields(key),
             trade_date=day,
-            code=exc.code.value,
+            code=code.value,
             detail=detail,
         )
         await self.alerts.send_or_log(kind, key, day, detail, self.clock())
@@ -240,6 +402,26 @@ class DayBackfill:
             complete=outcome.complete,
             fetched_at=outcome.fetched_at,
         )
+
+
+def _filter_life(
+    contract: Contract, bars: Sequence[BarMessage]
+) -> tuple[tuple[BarMessage, ...], tuple[BarMessage, ...]]:
+    last = to_ns(contract.last_minute)
+    kept = tuple(bar for bar in bars if bar.ts <= last)
+    dropped = tuple(bar for bar in bars if bar.ts > last)
+    return kept, dropped
+
+
+def _log_left_out(key: ContractKey, day: str, dropped: Sequence[BarMessage]) -> None:
+    log_event(
+        "bars_left_out",
+        contract=_fields(key),
+        trade_date=day,
+        count=len(dropped),
+        first_ts=dropped[0].ts,
+        reason="after_contract_expiry",
+    )
 
 
 def _answered_empty(result: FetchResult) -> bool:
