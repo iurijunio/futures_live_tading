@@ -187,6 +187,16 @@
         "history-backfill-load-stop"
       ],
       "status": "open"
+    },
+    {
+      "id": "940cc5",
+      "kind": "error",
+      "text": "pi opencode-go/deepseek-v4.1-flash implementer ECONNRESET again on 2026-12-15 (fresh session, 11.8% context); same provider-path fault as 2026-12-14",
+      "count": 1,
+      "runs": [
+        "history-backfill-startup-crash2"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

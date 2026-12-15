@@ -14,12 +14,12 @@
       "model": "opus"
     },
     "implementer": {
-      "agent": "claude",
-      "model": "haiku"
+      "agent": "pi",
+      "model": "opencode-go/deepseek-v4.1-flash"
     },
     "reviewer": {
-      "agent": "claude",
-      "model": "sonnet"
+      "agent": "pi",
+      "model": "opencode-go/deepseek-v4-pro"
     },
     "researcher": {
       "agent": "claude",
