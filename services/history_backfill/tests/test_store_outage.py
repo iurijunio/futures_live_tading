@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -17,16 +16,19 @@ from daily_support import (
     FakeBridgeClient,
     SleepRecorder,
     StepClock,
+    active_finals,
+    alerts,
+    close_at,
     config_text,
+    daily_config_path,  # noqa: F401 - registers the config_path fixture
+    dependencies,
+    logs,
 )
 from domain.bar_status import DayStatus
-from domain.bars import to_ns
-from domain.calendar import session_close
-from history_backfill.main import Dependencies, run
+from history_backfill.main import run
 from nats.errors import ConnectionClosedError, NoRespondersError
 
 DAY = date(2026, 4, 1)
-UPDATE_DELAY = timedelta(hours=15)
 START_MARGIN = 10 * NS_PER_SECOND
 ANSWER_ATTEMPT = 3
 MID_LOAD_REQUESTS = 4
@@ -147,50 +149,6 @@ class ConnectErrorBus(DailyBus):
             raise self.error
 
 
-@pytest.fixture
-def config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("NT_BRIDGE_TOKEN", "test-token")
-    return config_text(tmp_path / "history_backfill.toml")
-
-
-def close_at(reference: ReferenceData) -> int:
-    close = session_close(DAY, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
-    assert close is not None
-    return to_ns(close + UPDATE_DELAY)
-
-
-def active_finals(bus: DailyBus) -> list[Any]:
-    return [
-        item
-        for item in bus.finals
-        if item.contract.expiry == TEST_EXPIRY and item.trade_date == DAY.isoformat()
-    ]
-
-
-def alerts(bus: DailyBus, kind: AlertKind) -> list[Any]:
-    return [item for item in bus.published if item[1].kind is kind]
-
-
-def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-
-
-def dependencies(
-    bridge: FakeBridgeClient,
-    bus: DailyBus,
-    clock: StepClock,
-    sleep: SleepRecorder,
-    stop: Callable[[], bool],
-) -> Dependencies:
-    return Dependencies(
-        bridge_factory=lambda _config: bridge,
-        bus_factory=lambda _url, _timeout: bus,
-        clock=clock,
-        sleep=sleep,
-        stop=stop,
-    )
-
-
 def options_with_pending_day() -> BusOptions:
     return BusOptions(status_days={(TEST_SYMBOL, TEST_EXPIRY): (status_day(DAY, DayStatus.NO_DATA),)})
 
@@ -204,30 +162,45 @@ def value_error() -> ValueError:
 
 
 @pytest.mark.parametrize(
-    "error_factory",
+    "bus_factory",
     [
         pytest.param(
-            lambda: NoRespondersError("nats: no responders available for request"), id="no_responders"
+            lambda registry, options: RequestErrorBus(
+                registry,
+                options,
+                {
+                    1: lambda: NoRespondersError("nats: no responders available for request"),
+                    2: lambda: NoRespondersError("nats: no responders available for request"),
+                },
+            ),
+            id="no_responders",
         ),
-        pytest.param(lambda: TimeoutError("nats request timed out"), id="timeout"),
+        pytest.param(
+            lambda registry, options: RequestErrorBus(
+                registry, options, {1: timeout_error, 2: timeout_error}
+            ),
+            id="timeout",
+        ),
+        pytest.param(
+            lambda registry, options: ConnectErrorBus(
+                registry, options, ConnectionRefusedError("connection refused"), failures=2
+            ),
+            id="refused",
+        ),
     ],
 )
-def test_store_not_answering_at_start_waits_then_loads(
+def test_start_outage_is_waited_out_then_loads(
     config_path: Path,
     market_dir: Path,
     reference: ReferenceData,
     capsys: pytest.CaptureFixture[str],
-    error_factory: Callable[[], BaseException],
+    bus_factory: Callable[[object, BusOptions], DailyBus],
 ) -> None:
     path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
     clock = StepClock(close_at(reference) - START_MARGIN)
     sleep = SleepRecorder(clock)
     bridge = FakeBridgeClient()
-    bus = RequestErrorBus(
-        reference.registry,
-        options_with_pending_day(),
-        {1: error_factory, 2: error_factory},
-    )
+    bus = bus_factory(reference.registry, options_with_pending_day())
 
     result = run(
         path,
@@ -244,34 +217,6 @@ def test_store_not_answering_at_start_waits_then_loads(
     assert [item["attempt"] for item in waits] == [1, 2]
     assert [item["wait_seconds"] for item in waits] == [0.5, 1.0]
     assert any(item["event"] == "store_answering" and item["attempt"] == ANSWER_ATTEMPT for item in lines)
-
-
-def test_connection_refused_at_start_is_waited_out_then_loads(
-    config_path: Path,
-    market_dir: Path,
-    reference: ReferenceData,
-) -> None:
-    path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
-    clock = StepClock(close_at(reference) - START_MARGIN)
-    sleep = SleepRecorder(clock)
-    bridge = FakeBridgeClient()
-    bus = ConnectErrorBus(
-        reference.registry,
-        options_with_pending_day(),
-        ConnectionRefusedError("connection refused"),
-        failures=2,
-    )
-
-    result = run(
-        path,
-        market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
-    )
-
-    assert result == 0
-    assert sleep.calls[:2] == pytest.approx([0.5, 1.0], abs=0.01)
-    assert active_finals(bus)
-    assert len(alerts(bus, AlertKind.STORE_UNREACHABLE)) == 1
 
 
 def test_client_closed_during_startup_wait_reconnects_then_loads(
@@ -298,63 +243,53 @@ def test_client_closed_during_startup_wait_reconnects_then_loads(
     assert active_finals(bus)
 
 
-def test_value_error_mid_load_is_logged_not_reported_and_service_keeps_running(
+@pytest.mark.parametrize("phase", ["load", "daily"], ids=["load", "daily"])
+def test_value_error_is_logged_not_reported_and_service_keeps_running(
     config_path: Path,
     market_dir: Path,
     reference: ReferenceData,
     capsys: pytest.CaptureFixture[str],
-) -> None:
-    path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
-    clock = StepClock(close_at(reference) - NS_PER_SECOND)
-    sleep = SleepRecorder(clock)
-    bridge = FakeBridgeClient()
-    bus = RequestErrorBus(reference.registry, options_with_pending_day(), {2: value_error})
-
-    result = run(
-        path,
-        market_dir,
-        dependencies(bridge, bus, clock, sleep, lambda: len(active_finals(bus)) >= 1),
-    )
-
-    assert result == 0
-    assert alerts(bus, AlertKind.STORE_UNREACHABLE) == []
-    assert active_finals(bus)
-    lines = logs(capsys)
-    unexpected = [item for item in lines if item["event"] == "unexpected_error"]
-    assert len(unexpected) == 1
-    assert unexpected[0]["where"] == "initial_load"
-    assert "Traceback (most recent call last)" in unexpected[0]["traceback"]
-    assert "ValueError: bug in load" in unexpected[0]["traceback"]
-
-
-def test_value_error_in_daily_update_is_logged_not_reported_and_service_keeps_running(
-    config_path: Path,
-    market_dir: Path,
-    reference: ReferenceData,
-    capsys: pytest.CaptureFixture[str],
+    phase: str,
 ) -> None:
     path = config_text(config_path, ((TEST_SYMBOL, "2026-01-01"),))
     due = close_at(reference) - NS_PER_SECOND
     clock = StepClock(due)
     sleep = SleepRecorder(clock)
-    bridge = ValueErrorAtDueBridge(clock, due + NS_PER_SECOND)
-    bus = DailyBus(reference.registry, options_with_pending_day())
-    stop_checks = [0]
+    if phase == "load":
+        bridge: object = FakeBridgeClient()
+        bus = RequestErrorBus(reference.registry, options_with_pending_day(), {2: value_error})
 
-    def stop() -> bool:
-        stop_checks[0] += 1
-        return stop_checks[0] > DAILY_RUN_CHECKS
+        def stop() -> bool:
+            return len(active_finals(bus)) >= 1
+
+        where = "initial_load"
+        cause = "bug in load"
+    else:
+        bridge = ValueErrorAtDueBridge(clock, due + NS_PER_SECOND)
+        bus = DailyBus(reference.registry, options_with_pending_day())
+        checks = [0]
+
+        def stop() -> bool:
+            checks[0] += 1
+            return checks[0] > DAILY_RUN_CHECKS
+
+        where = "daily_run"
+        cause = "bug in daily"
 
     result = run(path, market_dir, dependencies(bridge, bus, clock, sleep, stop))
 
     assert result == 0
     assert alerts(bus, AlertKind.STORE_UNREACHABLE) == []
+    if phase == "load":
+        assert active_finals(bus)
     lines = logs(capsys)
     unexpected = [item for item in lines if item["event"] == "unexpected_error"]
     assert len(unexpected) == 1
-    assert unexpected[0]["where"] in ("initial_load", "daily_run")
+    assert unexpected[0]["where"] in (
+        ("initial_load",) if where == "initial_load" else ("initial_load", "daily_run")
+    )
     assert "Traceback (most recent call last)" in unexpected[0]["traceback"]
-    assert "ValueError: bug in daily" in unexpected[0]["traceback"]
+    assert f"ValueError: {cause}" in unexpected[0]["traceback"]
 
 
 def test_store_drop_during_a_daily_run_waits_then_reruns_the_same_due(

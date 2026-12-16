@@ -54,8 +54,9 @@ def test_bus_connects_requests_publishes_and_drains(monkeypatch: pytest.MonkeyPa
     asyncio.run(scenario())
 
 
-def test_connect_reuses_an_open_or_reconnecting_client(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("closed", [False, True], ids=["reuse", "reconnect"])
+def test_connect_reuses_an_open_client_and_replaces_a_closed_one(
+    monkeypatch: pytest.MonkeyPatch, closed: bool
 ) -> None:
     async def scenario() -> None:
         created: list[FakeNatsClient] = []
@@ -68,30 +69,12 @@ def test_connect_reuses_an_open_or_reconnecting_client(
         monkeypatch.setattr("history_backfill.store.nats_bus.nats.connect", connect)
         bus = NatsBus("nats://127.0.0.1:4222", 1.5)
         await bus.connect()
-        await bus.connect()
-        assert len(created) == 1
-        assert bus.client is created[0]
-
-    asyncio.run(scenario())
-
-
-def test_connect_replaces_a_closed_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def scenario() -> None:
-        created: list[FakeNatsClient] = []
-
-        async def connect(_url: str) -> FakeNatsClient:
-            client = FakeNatsClient()
-            created.append(client)
-            return client
-
-        monkeypatch.setattr("history_backfill.store.nats_bus.nats.connect", connect)
-        bus = NatsBus("nats://127.0.0.1:4222", 1.5)
-        await bus.connect()
         first = created[0]
-        first.is_closed = True
+        if closed:
+            first.is_closed = True
         await bus.connect()
-        assert len(created) == CLIENTS_AFTER_RECONNECT
-        assert bus.client is created[1]
+        assert len(created) == (CLIENTS_AFTER_RECONNECT if closed else 1)
+        assert bus.client is (created[1] if closed else first)
 
     asyncio.run(scenario())
 

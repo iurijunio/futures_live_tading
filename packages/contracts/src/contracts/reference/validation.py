@@ -83,10 +83,6 @@ def as_day(value: Any, path: Path, row: int) -> date:
     return value
 
 
-def as_text_list(value: Any, path: Path, row: int) -> tuple[str, ...]:
-    return tuple(as_text(item, path, row) for item in as_array(value, path, row))
-
-
 def as_integer_list(value: Any, path: Path, row: int) -> tuple[int, ...]:
     return tuple(as_integer(item, path, row) for item in as_array(value, path, row))
 

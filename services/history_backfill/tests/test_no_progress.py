@@ -19,14 +19,22 @@ from contracts.bar_store import (
     encode_message,
 )
 from contracts.reference import ReferenceData
-from daily_support import BusOptions, DailyBus, FakeBridgeClient, SleepRecorder, StepClock, config_text
+from daily_support import (
+    BusOptions,
+    DailyBus,
+    FakeBridgeClient,
+    SleepRecorder,
+    StepClock,
+    alerts,
+    close_at,
+    config_text,
+    dependencies,
+)
 from domain.bar_status import DayStatus
-from domain.bars import NS_PER_MINUTE, to_ns
-from domain.calendar import session_close
-from history_backfill.main import Dependencies, run
+from domain.bars import NS_PER_MINUTE
+from history_backfill.main import run
 
 DAY = date(2026, 4, 1)
-UPDATE_DELAY = timedelta(hours=15)
 PENDING = (date(2026, 1, 5), date(2026, 2, 2), date(2026, 3, 2), DAY)
 FUTURE_FLOORS = ((TEST_SYMBOL, "2099-01-01"),)
 LOAD_FLOORS = ((TEST_SYMBOL, "2026-01-01"),)
@@ -112,12 +120,6 @@ def case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, R
     return config, market_dir, reference_from(make_market(market_dir, months=(4, 7)))
 
 
-def close_at(reference: ReferenceData, day: date = DAY) -> int:
-    close = session_close(day, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
-    assert close is not None
-    return to_ns(close + UPDATE_DELAY)
-
-
 def options_with_days(days: tuple[date, ...]) -> BusOptions:
     statuses = tuple(status_day(day, DayStatus.NO_DATA) for day in days)
     return BusOptions(status_days={(TEST_SYMBOL, TEST_EXPIRY): statuses})
@@ -125,26 +127,6 @@ def options_with_days(days: tuple[date, ...]) -> BusOptions:
 
 def active_finals(bus: DailyBus, day: date = DAY) -> list[Any]:
     return [item for item in bus.finals if item.trade_date == day.isoformat()]
-
-
-def alerts(bus: DailyBus, kind: AlertKind) -> list[Any]:
-    return [item for item in bus.published if item[1].kind is kind]
-
-
-def dependencies(
-    bridge: FakeBridgeClient,
-    bus: DailyBus,
-    clock: StepClock,
-    sleep: Any,
-    stop: Callable[[], bool],
-) -> Dependencies:
-    return Dependencies(
-        bridge_factory=lambda _config: bridge,
-        bus_factory=lambda _url, _timeout: bus,
-        clock=clock,
-        sleep=sleep,
-        stop=stop,
-    )
 
 
 def checking_stop(limit: int = MAX_CHECKS) -> Callable[[], bool]:
@@ -264,47 +246,25 @@ def test_daily_run_resumes_after_a_failure_with_progress(case: tuple[Path, Path,
     assert bridge.wide <= MAX_DAILY_WIDE
 
 
-def test_typed_store_error_in_the_load_is_reported_without_waiting(
-    case: tuple[Path, Path, ReferenceData], capsys: Any
-) -> None:
-    config_path, market_dir, reference = case
-    clock = StepClock(close_at(reference) - NS_PER_SECOND)
-    sleep = SleepRecorder(clock)
-    bridge = ScriptedWideBridge(frozenset())
-    bus = StoreErrorBus(reference.registry, options_with_days(PENDING[:1]))
-    bus.armed = True
-    path = config_text(config_path, LOAD_FLOORS)
-
-    result = run(path, market_dir, dependencies(bridge, bus, clock, sleep, checking_stop(8)))
-
-    assert result == 0
-    assert alerts(bus, AlertKind.STORE_ERROR)
-    assert alerts(bus, AlertKind.STORE_UNREACHABLE) == []
-    lines = [json.loads(item)["event"] for item in capsys.readouterr().out.splitlines()]
-    assert "store_not_answering" not in lines
-
-
-def test_typed_store_error_in_the_daily_run_is_reported_without_waiting(
-    case: tuple[Path, Path, ReferenceData], capsys: Any
+@pytest.mark.parametrize("phase", ["load", "daily"], ids=["load", "daily"])
+def test_typed_store_error_is_reported_without_waiting(
+    case: tuple[Path, Path, ReferenceData], capsys: Any, phase: str
 ) -> None:
     config_path, market_dir, reference = case
     due = close_at(reference)
     clock = StepClock(due - NS_PER_SECOND)
     sleep = SleepRecorder(clock)
-    bus = StoreErrorBus(reference.registry)
-    path = config_text(config_path, FUTURE_FLOORS)
+    if phase == "load":
+        bus = StoreErrorBus(reference.registry, options_with_days(PENDING[:1]))
+        bridge: object = ScriptedWideBridge(frozenset())
+        bus.armed = True
+        path = config_text(config_path, LOAD_FLOORS)
+    else:
+        bus = StoreErrorBus(reference.registry)
+        bridge = ArmAtDueBridge(clock, due, bus.arm)
+        path = config_text(config_path, FUTURE_FLOORS)
 
-    result = run(
-        path,
-        market_dir,
-        dependencies(
-            ArmAtDueBridge(clock, due, bus.arm),
-            bus,
-            clock,
-            sleep,
-            checking_stop(8),
-        ),
-    )
+    result = run(path, market_dir, dependencies(bridge, bus, clock, sleep, checking_stop(8)))
 
     assert result == 0
     assert alerts(bus, AlertKind.STORE_ERROR)

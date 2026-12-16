@@ -1,6 +1,5 @@
 from bar_store.storage.errors import (
     InstanceLockedError,
-    SimulatedCrashError,
     StorageError,
     StorageMigrationError,
 )
@@ -13,7 +12,6 @@ __all__ = [
     "BarStore",
     "InstanceLock",
     "InstanceLockedError",
-    "SimulatedCrashError",
     "StorageError",
     "StorageMigrationError",
 ]

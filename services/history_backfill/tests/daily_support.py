@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+import json
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
-from backfill_support import bar, make_market, status_day, status_result, write_result
+import pytest
+from backfill_support import TEST_EXPIRY, bar, make_market, status_day, status_result, write_result
 from bridge_client import BridgeClientError, BridgeEvent
-from contracts.alerts import BackfillAlert, decode_alert
+from contracts.alerts import AlertKind, BackfillAlert, decode_alert
 from contracts.bar_store import (
     SCHEMA_VERSION,
     BatchDayResult,
@@ -32,11 +35,15 @@ from contracts.bar_store import (
 from contracts.bars import BarMessage
 from contracts.reference import ReferenceData, load_reference
 from domain.bar_status import DayStatus
-from domain.bars import NS_PER_MINUTE
+from domain.bars import NS_PER_MINUTE, to_ns
+from domain.calendar import session_close
 from domain.registry import Registry
+from history_backfill.main import Dependencies
 from nats.errors import Error as NatsError
 
 NS_PER_SECOND = 1_000_000_000
+DAY = date(2026, 4, 1)
+UPDATE_DELAY = timedelta(hours=15)
 
 GROUPS = """schema_version = 1
 
@@ -367,3 +374,54 @@ request_months = 1
         encoding="utf-8",
     )
     return path
+
+
+@pytest.fixture(name="config_path")
+def daily_config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("NT_BRIDGE_TOKEN", "test-token")
+    return config_text(tmp_path / "history_backfill.toml")
+
+
+def alerts(bus: DailyBus, kind: AlertKind) -> list[Any]:
+    return [item for item in bus.published if item[1].kind is kind]
+
+
+def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+def active_finals(bus: DailyBus, *, expiry: str | None = TEST_EXPIRY, day: date = DAY) -> list[Any]:
+    return [
+        item
+        for item in bus.finals
+        if item.trade_date == day.isoformat() and (expiry is None or item.contract.expiry == expiry)
+    ]
+
+
+def close_at(reference: ReferenceData, day: date = DAY) -> int:
+    close = session_close(day, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
+    assert close is not None
+    return to_ns(close + UPDATE_DELAY)
+
+
+def dependencies(
+    bridge: FakeBridgeClient,
+    bus: DailyBus,
+    clock: StepClock,
+    sleep: Any,
+    stop: Callable[[], bool],
+) -> Dependencies:
+    return Dependencies(
+        bridge_factory=lambda _config: bridge,
+        bus_factory=lambda _url, _timeout: bus,
+        clock=clock,
+        sleep=sleep,
+        stop=stop,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RunCase:
+    config_path: Path
+    market_dir: Path
+    reference: ReferenceData

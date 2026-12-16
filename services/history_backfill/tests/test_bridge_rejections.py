@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -11,23 +10,22 @@ from backfill_support import TEST_EXPIRY, TEST_SYMBOL, make_market, reference_fr
 from bridge_client import ConnectionRejectedError
 from contracts.alerts import AlertKind
 from contracts.bridge import BridgeErrorCode
-from contracts.reference import ReferenceData
 from daily_support import (
     BusOptions,
     DailyBus,
     FakeBridgeClient,
+    RunCase,
     SleepRecorder,
     StepClock,
     WindowFailureBridge,
+    alerts,
+    close_at,
     config_text,
 )
 from domain.bar_status import DayStatus
-from domain.bars import to_ns
-from domain.calendar import session_close
 from history_backfill.main import Dependencies, run
 
 DAY = date(2026, 4, 1)
-UPDATE_DELAY = timedelta(hours=15)
 PENDING = (date(2026, 2, 2), date(2026, 3, 2), DAY)
 BUSY = "another client is still connected"
 SECOND_ATTEMPT = 2
@@ -61,13 +59,6 @@ class TokenAfterStallBridge(WindowFailureBridge):
             raise ConnectionRejectedError(BridgeErrorCode.BAD_TOKEN, "invalid token")
 
 
-@dataclass(frozen=True, slots=True)
-class RunCase:
-    config_path: Path
-    market_dir: Path
-    reference: ReferenceData
-
-
 @pytest.fixture
 def case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunCase:
     monkeypatch.setenv("NT_BRIDGE_TOKEN", "test-token")
@@ -76,19 +67,9 @@ def case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunCase:
     return RunCase(config_path, market_dir, reference_from(make_market(market_dir)))
 
 
-def close_at(reference: ReferenceData) -> int:
-    close = session_close(DAY, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
-    assert close is not None
-    return to_ns(close + UPDATE_DELAY)
-
-
 def options() -> BusOptions:
     days = tuple(status_day(day, DayStatus.NO_DATA) for day in PENDING)
     return BusOptions(status_days={(TEST_SYMBOL, TEST_EXPIRY): days})
-
-
-def alerts(bus: DailyBus, kind: AlertKind) -> list[Any]:
-    return [item for item in bus.published if item[1].kind is kind]
 
 
 def run_case(

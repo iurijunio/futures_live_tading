@@ -103,32 +103,38 @@ def test_store_error_surfaces_its_code(reference: ReferenceData) -> None:
     asyncio.run(scenario())
 
 
-def test_store_transport_error_is_wrapped_with_its_cause(reference: ReferenceData) -> None:
+@pytest.mark.parametrize(
+    ("bus_error", "expected", "message", "check_cause"),
+    [
+        (
+            NoRespondersError("nats: no responders available for request"),
+            StoreUnreachableError,
+            "nats: no responders available for request",
+            True,
+        ),
+        (ValueError("programming bug"), ValueError, "programming bug", False),
+    ],
+    ids=["transport", "programming"],
+)
+def test_bus_errors_are_mapped(
+    reference: ReferenceData,
+    bus_error: Exception,
+    expected: type[Exception],
+    message: str,
+    check_cause: bool,
+) -> None:
     async def scenario() -> None:
         class FailingBus(FakeBus):
             async def request(self, subject: str, payload: bytes) -> bytes:
-                raise NoRespondersError("nats: no responders available for request")
+                raise bus_error
 
         client = StoreClient(FailingBus(reference.registry), reference.registry)
 
-        with pytest.raises(StoreUnreachableError) as raised:
+        with pytest.raises(expected, match=message) as raised:
             await client.mark_final(final_message(FIRST))
 
-        assert isinstance(raised.value.__cause__, NoRespondersError)
-
-    asyncio.run(scenario())
-
-
-def test_programming_error_from_the_bus_is_not_wrapped(reference: ReferenceData) -> None:
-    async def scenario() -> None:
-        class BrokenBus(FakeBus):
-            async def request(self, subject: str, payload: bytes) -> bytes:
-                raise ValueError("programming bug")
-
-        client = StoreClient(BrokenBus(reference.registry), reference.registry)
-
-        with pytest.raises(ValueError, match="programming bug"):
-            await client.mark_final(final_message(FIRST))
+        if check_cause:
+            assert isinstance(raised.value.__cause__, NoRespondersError)
 
     asyncio.run(scenario())
 

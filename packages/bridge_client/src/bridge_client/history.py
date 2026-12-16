@@ -40,10 +40,6 @@ class HistoryTracker:
     def discard(self, request_id: int) -> None:
         self._pending.pop(request_id, None)
 
-    def chunk_count(self, request_id: int) -> int:
-        pending = self._pending.get(request_id)
-        return 0 if pending is None else pending.chunks
-
     def add_chunk(self, chunk: HistoryChunk) -> HistoryIncompleteError | None:
         pending = self._pending.get(chunk.request_id)
         if pending is None:

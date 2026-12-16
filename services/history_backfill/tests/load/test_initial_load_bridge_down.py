@@ -7,9 +7,10 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 
+import pytest
 from backfill_support import TEST_SYMBOL, client_config, make_market, reference_from, windows_for
 from bridge_client import BridgeClient, FakeBridge, FakeConfig, HistoryBehavior, HistoryIncompleteError
-from contracts.alerts import AlertKind, decode_alert
+from contracts.alerts import AlertKind
 from contracts.bridge import BridgeErrorCode, HistoryRequest
 from contracts.reference import ReferenceData
 from domain.bar_status import DayStatus
@@ -21,7 +22,7 @@ from history_backfill.fetch import DayFetcher, FetchOutcome, FetchResult
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner
 from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
-from load_support import LoadBus, days_with_status
+from load_support import LoadBus, _alerts, days_with_status
 
 NOW_NS = to_ns(datetime(2026, 12, 30, 12, tzinfo=UTC))
 TRIES = 3
@@ -112,21 +113,25 @@ def _run(reference: ReferenceData, bus: LoadBus, fetcher: object) -> bool:
     return asyncio.run(InitialLoad(planner, backfill, observer, watch).run())
 
 
-def _alerts(bus: LoadBus) -> list[object]:
-    return [decode_alert(payload) for _, payload in bus.published]
-
-
-def test_bridge_down_stops_the_load_after_the_limit_and_alerts(load_reference: ReferenceData) -> None:
+@pytest.mark.parametrize(
+    ("outcome", "asked"),
+    [
+        (DOWN, ["2026-04", "2026-01"]),
+        (TIMEOUT, ["2026-04", "2026-01"]),
+    ],
+    ids=["down", "timeout"],
+)
+def test_failed_requests_in_a_row_stop_the_load_and_alert(
+    load_reference: ReferenceData, outcome: FetchOutcome, asked: list[str]
+) -> None:
     bus = _bus(load_reference)
-    fetcher = ScriptedFetcher([DOWN])
+    fetcher = ScriptedFetcher([outcome])
 
     completed = _run(load_reference, bus, fetcher)
 
     assert completed is False
-    assert [call[1] for call in fetcher.calls] == [
-        "2026-04",
-        "2026-01",
-    ]  # one range per contract, then the stop
+    assert [call[1] for call in fetcher.calls] == asked
+    assert len(fetcher.calls) == LIMIT
     alerts = _alerts(bus)
     assert [alert.kind for alert in alerts] == [AlertKind.BRIDGE_UNREACHABLE]
     assert (alerts[0].contract.symbol, alerts[0].contract.expiry) == (TEST_SYMBOL, "2026-01")
@@ -147,8 +152,11 @@ def test_the_next_start_resumes_the_load_where_it_stopped(load_reference: Refere
     assert len(bus.finals) == len(NEWEST_DAYS) + len(OLDER_DAYS)
 
 
-def test_a_good_answer_between_failures_keeps_the_load_going(load_reference: ReferenceData) -> None:
-    fetcher = ScriptedFetcher([DOWN, ANSWER])
+@pytest.mark.parametrize("outcomes", [[DOWN, ANSWER], [ANSWER, TIMEOUT]], ids=["recovered", "late_timeout"])
+def test_a_failure_between_good_answers_keeps_the_load_going(
+    load_reference: ReferenceData, outcomes: list[FetchOutcome]
+) -> None:
+    fetcher = ScriptedFetcher(outcomes)
 
     completed = _run(load_reference, _bus(load_reference), fetcher)
 
@@ -156,50 +164,23 @@ def test_a_good_answer_between_failures_keeps_the_load_going(load_reference: Ref
     assert [call[1] for call in fetcher.calls] == ["2026-04", "2026-01"]
 
 
-def test_timeouts_in_a_row_stop_the_load_at_the_limit_and_alert(load_reference: ReferenceData) -> None:
-    bus = _bus(load_reference)
-    fetcher = ScriptedFetcher([TIMEOUT])
-
-    completed = _run(load_reference, bus, fetcher)
-
-    assert completed is False
-    assert len(fetcher.calls) == LIMIT
-    alerts = _alerts(bus)
-    assert alerts[0].trade_date == OLDER_DAYS[1].isoformat()
-
-
-def test_a_timeout_range_between_good_answers_does_not_stop_the_load(load_reference: ReferenceData) -> None:
-    fetcher = ScriptedFetcher([ANSWER, TIMEOUT])
-
-    completed = _run(load_reference, _bus(load_reference), fetcher)
-
-    assert completed is True
-    assert [call[1] for call in fetcher.calls] == ["2026-04", "2026-01"]
-
-
-def test_incomplete_history_on_every_request_stops_the_load_and_alerts(load_reference: ReferenceData) -> None:
-    bus = _bus(load_reference)
-    client = IncompleteClient()
-    fetcher = DayFetcher(cast(BridgeClient, client), _clock, _no_sleep, RETRY)
-
-    completed = _run(load_reference, bus, fetcher)
-
-    assert completed is False
-    assert client.requests == LIMIT * TRIES
-    assert [alert.kind for alert in _alerts(bus)] == [AlertKind.BRIDGE_UNREACHABLE]
-
-
-def test_bridge_transport_error_mid_load_is_reported_as_bridge_not_store(
-    load_reference: ReferenceData,
+@pytest.mark.parametrize(
+    "client_factory", [IncompleteClient, BridgeOSErrorClient], ids=["incomplete", "transport"]
+)
+def test_client_failure_is_reported_as_bridge_unreachable(
+    load_reference: ReferenceData, client_factory: type[IncompleteClient | BridgeOSErrorClient]
 ) -> None:
     bus = _bus(load_reference)
-    client = BridgeOSErrorClient()
+    client = client_factory()
     fetcher = DayFetcher(cast(BridgeClient, client), _clock, _no_sleep, RETRY)
 
     completed = _run(load_reference, bus, fetcher)
 
     assert completed is False
-    assert client.requests > 0
+    if isinstance(client, IncompleteClient):
+        assert client.requests == LIMIT * TRIES
+    else:
+        assert client.requests > 0
     assert [alert.kind for alert in _alerts(bus)] == [AlertKind.BRIDGE_UNREACHABLE]
 
 

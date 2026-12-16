@@ -99,10 +99,6 @@ def shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
     return index // 12, index % 12 + 1
 
 
-def _parse_expiry(expiry: str) -> tuple[int, int]:
-    return int(expiry[:4]), int(expiry[5:7])
-
-
 def _previous_listed(months: tuple[int, ...], year: int, month: int) -> tuple[int, int]:
     earlier = [item for item in months if item < month]
     if earlier:
@@ -131,13 +127,6 @@ def _make_contract(
         last_minute=last_minute,
         last_day_verified=verified,
     )
-
-
-def _first_business_day(year: int, month: int, calendar: ExpiryCalendar) -> date:
-    day = date(year, month, 1)
-    while not calendar.is_business_day(day):
-        day += timedelta(days=1)
-    return day
 
 
 def _last_minute(day: date, expiry_time: time, schedule: WeeklySchedule) -> datetime:

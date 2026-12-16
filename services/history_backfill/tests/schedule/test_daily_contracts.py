@@ -18,7 +18,6 @@ from backfill_support import (
     windows_for,
 )
 from bridge_client import BridgeClientError, BridgeResponseError
-from contracts.alerts import AlertKind
 from contracts.bar_store import StatusReport, decode_message, encode_message
 from contracts.bridge import BridgeErrorCode
 from contracts.reference import ReferenceData
@@ -160,10 +159,6 @@ def close_at(reference: ReferenceData, day: date, symbol: str = TEST_SYMBOL) -> 
 def day_of(reference: ReferenceData, start: int) -> date:
     group = reference.registry.get(TEST_SYMBOL).calendar_group
     return trading_day(bar_datetime(start), reference.calendar_groups[group]) or bar_datetime(start).date()
-
-
-def alerts(bus: DailyBus, kind: AlertKind) -> list[Any]:
-    return [item for item in bus.published if item[1].kind is kind]
 
 
 def make_load(

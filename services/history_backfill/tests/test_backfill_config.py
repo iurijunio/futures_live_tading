@@ -76,36 +76,41 @@ def test_custom_values_and_earliest_date(tmp_path: Path) -> None:
     assert config.load.earliest["ZZZZ"].isoformat() == "2020-01-01"
 
 
+STORE_BLOCK = f"{VALID_STORE}\n"
+
+
 @pytest.mark.parametrize(
-    ("key", "text"),
+    ("prefix", "text", "suffix", "match"),
     [
-        ("bridge.host", '[bridge]\nhost = ""\n'),
-        ("bridge.port", "[bridge]\nport = 0\n"),
-        ("bridge.history_timeout", "[bridge]\nhistory_timeout = 0\n"),
-        ("store.nats_url", '[store]\nnats_url = "http://bus"\n'),
-        ("store.request_timeout", "request_timeout = 0\n"),
-        ("retry.first_wait", "[retry]\nfirst_wait = -1\n"),
-        ("retry.factor", "[retry]\nfactor = 0.5\n"),
-        ("retry.tries", "[retry]\ntries = 0\n"),
-        ("schedule.update_delay_hours", "[schedule]\nupdate_delay_hours = -1\n"),
-        ("load.earliest.ZZZZ", '[load.earliest]\nZZZZ = "yesterday"\n'),
+        (STORE_BLOCK, '[bridge]\nhost = ""\n', VALID_LOAD, r"bridge\.host"),
+        (STORE_BLOCK, "[bridge]\nport = 0\n", VALID_LOAD, r"bridge\.port"),
+        (STORE_BLOCK, "[bridge]\nhistory_timeout = 0\n", VALID_LOAD, r"bridge\.history_timeout"),
+        ("", '[store]\nnats_url = "http://bus"\n', VALID_LOAD, r"store\.nats_url"),
+        (STORE_BLOCK, "request_timeout = 0\n", VALID_LOAD, r"store\.request_timeout"),
+        (STORE_BLOCK, "[retry]\nfirst_wait = -1\n", VALID_LOAD, r"retry\.first_wait"),
+        (STORE_BLOCK, "[retry]\nfactor = 0.5\n", VALID_LOAD, r"retry\.factor"),
+        (STORE_BLOCK, "[retry]\ntries = 0\n", VALID_LOAD, r"retry\.tries"),
+        (STORE_BLOCK, "[schedule]\nupdate_delay_hours = -1\n", VALID_LOAD, r"schedule\.update_delay_hours"),
+        (STORE_BLOCK, '[load.earliest]\nZZZZ = "yesterday"\n', VALID_LOAD, r"load\.earliest\.ZZZZ"),
+        ("", "", VALID_LOAD, r"store\.nats_url is required"),
+        ("", "[store]\nrequest_timeout = 5.0\n", VALID_LOAD, r"store\.nats_url is required"),
+        (STORE_BLOCK, "[load.earliest]\n", "", r"load\.max_bridge_failures is required"),
+        *[
+            (
+                STORE_BLOCK,
+                f"[load]\nmax_bridge_failures = {value}\n",
+                "",
+                r"load\.max_bridge_failures must be",
+            )
+            for value in ("0", "2.5", '"three"', "true")
+        ],
     ],
 )
-def test_invalid_value_names_its_key(key: str, text: str, tmp_path: Path) -> None:
+def test_invalid_value_names_its_key(prefix: str, text: str, suffix: str, match: str, tmp_path: Path) -> None:
     path = tmp_path / "history_backfill.toml"
-    valid_store = "" if key == "store.nats_url" else f"{VALID_STORE}\n"
-    path.write_text(valid_store + text + VALID_LOAD, encoding="utf-8")
+    path.write_text(prefix + text + suffix, encoding="utf-8")
 
-    with pytest.raises(ValueError, match=key.replace(".", r"\.")):
-        load_config(path)
-
-
-@pytest.mark.parametrize("text", ["", "[store]\nrequest_timeout = 5.0\n"])
-def test_missing_nats_url_names_its_key(text: str, tmp_path: Path) -> None:
-    path = tmp_path / "history_backfill.toml"
-    path.write_text(text, encoding="utf-8")
-
-    with pytest.raises(ValueError, match=r"store\.nats_url is required"):
+    with pytest.raises(ValueError, match=match):
         load_config(path)
 
 
@@ -114,20 +119,3 @@ def test_missing_token_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError, match=TOKEN_ENV):
         load_config()
-
-
-def test_max_bridge_failures_is_required(tmp_path: Path) -> None:
-    path = tmp_path / "history_backfill.toml"
-    path.write_text(f"{VALID_STORE}\n[load.earliest]\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match=r"load\.max_bridge_failures is required"):
-        load_config(path)
-
-
-@pytest.mark.parametrize("value", ["0", "2.5", '"three"', "true"])
-def test_max_bridge_failures_must_be_a_whole_number(value: str, tmp_path: Path) -> None:
-    path = tmp_path / "history_backfill.toml"
-    path.write_text(f"{VALID_STORE}\n[load]\nmax_bridge_failures = {value}\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match=r"load\.max_bridge_failures must be"):
-        load_config(path)

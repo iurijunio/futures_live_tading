@@ -4,6 +4,7 @@ from collections.abc import Callable, MutableMapping, Sequence
 from datetime import date, timedelta
 
 from backfill_support import NS_PER_MINUTE, bar, session_bounds, status_day, status_result, write_result
+from contracts.alerts import BackfillAlert, decode_alert
 from contracts.bar_store import (
     SCHEMA_VERSION,
     BatchDayResult,
@@ -266,3 +267,7 @@ class SessionFetcher:
 
     async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
         return await self.fetch(symbol, expiry, start, end)
+
+
+def _alerts(bus: LoadBus) -> list[BackfillAlert]:
+    return [decode_alert(payload) for _, payload in bus.published]

@@ -8,7 +8,7 @@ import pytest
 from bar_store.batch_write import BatchWriter
 from bar_store.config import StorageConfig
 from bar_store.storage import BarStore
-from bar_store.storage.errors import SimulatedCrashError, StorageError
+from bar_store.storage.errors import StorageError
 from contracts.bar_files import TableName, current_files
 from contracts.bar_store import (
     SCHEMA_VERSION,
@@ -29,6 +29,7 @@ from support import (
     TEST_EXPIRY,
     TEST_SYMBOL,
     ServiceBundle,
+    SimulatedCrashError,
     bar,
     encode,
     final_message,

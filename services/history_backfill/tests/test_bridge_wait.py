@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,21 +15,25 @@ from daily_support import (
     NS_PER_SECOND,
     BusOptions,
     DailyBus,
+    RunCase,
     SleepRecorder,
     StepClock,
     WindowFailureBridge,
+    active_finals,
+    alerts,
+    close_at,
     config_text,
+    daily_config_path,  # noqa: F401 - registers the config_path fixture
+    dependencies,
+    logs,
 )
 from daily_support import (
     FakeBridgeClient as DailyFakeBridge,
 )
 from domain.bar_status import DayStatus
-from domain.bars import to_ns
-from domain.calendar import session_close
 from history_backfill.main import Dependencies, run
 
 DAY = date(2026, 4, 1)
-UPDATE_DELAY = timedelta(hours=15)
 PENDING = (date(2026, 2, 2), date(2026, 3, 2), DAY)
 FEED_DISCONNECTED = "price feed is not connected"
 STOP_CHECKS = 3
@@ -44,12 +46,6 @@ SECOND_ATTEMPT = 2
 THIRD_ATTEMPT = 3
 RESUMED_HISTORY_CALLS = 13
 TWO_OUTAGES = 2
-
-
-@pytest.fixture
-def config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("NT_BRIDGE_TOKEN", "test-token")
-    return config_text(tmp_path / "history_backfill.toml")
 
 
 class FeedDownBridge(DailyFakeBridge):
@@ -90,55 +86,10 @@ class BadTokenBridge(DailyFakeBridge):
         raise ConnectionRejectedError(BridgeErrorCode.BAD_TOKEN, "invalid token")
 
 
-def close_at(reference: ReferenceData, day: date = DAY) -> int:
-    close = session_close(day, reference.calendar_groups["equity_index"], reference.holidays["equity_index"])
-    assert close is not None
-    return to_ns(close + UPDATE_DELAY)
-
-
-def active_finals(bus: DailyBus) -> list[Any]:
-    return [
-        item
-        for item in bus.finals
-        if item.contract.expiry == TEST_EXPIRY and item.trade_date == DAY.isoformat()
-    ]
-
-
-def alerts(bus: DailyBus, kind: AlertKind) -> list[Any]:
-    return [item for item in bus.published if item[1].kind is kind]
-
-
-def logs(capsys: Any) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-
-
-def dependencies(
-    bridge: DailyFakeBridge,
-    bus: DailyBus,
-    clock: StepClock,
-    sleep: SleepRecorder,
-    stop: Callable[[], bool],
-) -> Dependencies:
-    return Dependencies(
-        bridge_factory=lambda _config: bridge,
-        bus_factory=lambda _url, _timeout: bus,
-        clock=clock,
-        sleep=sleep,
-        stop=stop,
-    )
-
-
 def pending_options() -> BusOptions:
     return BusOptions(
         status_days={(TEST_SYMBOL, TEST_EXPIRY): tuple(status_day(day, DayStatus.NO_DATA) for day in PENDING)}
     )
-
-
-@dataclass(frozen=True, slots=True)
-class RunCase:
-    config_path: Path
-    market_dir: Path
-    reference: ReferenceData
 
 
 @pytest.fixture

@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 import pytest
 from backfill_support import TEST_EXPIRY, TEST_SYMBOL, status_day
@@ -18,14 +16,19 @@ from daily_support import (
     SleepRecorder,
     StepClock,
     WindowFailureBridge,
+    active_finals,
+    alerts,
     config_text,
+    daily_config_path,  # noqa: F401 - registers the config_path fixture
+    dependencies,
+    logs,
     make_daily_market,
     make_shared_close_market,
 )
 from domain.bar_status import DayStatus
 from domain.bars import to_ns
 from domain.calendar import session_close
-from history_backfill.main import Dependencies, run
+from history_backfill.main import run
 
 DAY = date(2026, 4, 1)
 UPDATE_DELAY = timedelta(hours=15)
@@ -37,12 +40,6 @@ CONNECTS_BEFORE_RUN = 2  # the load's connect and the daily run's connect
 SECOND_ATTEMPT = 2
 THIRD_ATTEMPT = 3
 FUTURE_FLOORS = ((TEST_SYMBOL, "2099-01-01"),)
-
-
-@pytest.fixture
-def config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("NT_BRIDGE_TOKEN", "test-token")
-    return config_text(tmp_path / "history_backfill.toml")
 
 
 @pytest.fixture
@@ -58,13 +55,6 @@ DAY_START_NS = to_ns(datetime(2026, 3, 31, 22, tzinfo=UTC))
 NEXT_DAY_START_NS = DAY_START_NS + 24 * 3600 * 1_000_000_000
 
 
-def active_finals(bus: DailyBus) -> list[Any]:
-    """Final marks of DAY for the listed contract; the next contract and the earlier session update too."""
-    return [
-        item for item in bus.finals if item.contract.expiry == ACTIVE and item.trade_date == DAY.isoformat()
-    ]
-
-
 def active_calls(bridge: FakeBridgeClient) -> list[tuple[str, str, int, int]]:
     """Requests for DAY's session of the listed contract, not the earlier or the next session."""
     return [
@@ -78,22 +68,6 @@ def close_at(reference: ReferenceData, group: str, delay: timedelta) -> int:
     return to_ns(close + delay)
 
 
-def dependencies(
-    bridge: FakeBridgeClient,
-    bus: DailyBus,
-    clock: StepClock,
-    sleep: SleepRecorder,
-    stop: Callable[[], bool],
-) -> Dependencies:
-    return Dependencies(
-        bridge_factory=lambda _config: bridge,
-        bus_factory=lambda _url, _timeout: bus,
-        clock=clock,
-        sleep=sleep,
-        stop=stop,
-    )
-
-
 def _after_calls(limit: int) -> Callable[[], bool]:
     """A stop for the loop that counts its own checks, so a run that never marks DAY still ends."""
     count = [0]
@@ -103,14 +77,6 @@ def _after_calls(limit: int) -> Callable[[], bool]:
         return count[0] > limit
 
     return stop
-
-
-def alerts(bus: DailyBus, kind: AlertKind) -> list[tuple[str, object]]:
-    return [item for item in bus.published if item[1].kind is kind]
-
-
-def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
 def test_two_groups_run_after_their_own_close(

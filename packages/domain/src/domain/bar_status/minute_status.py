@@ -139,13 +139,6 @@ def subtract_ranges(
     return _subtract_ordered(normalize_ranges(base), normalize_ranges(holes))
 
 
-def split_ranges(
-    ranges: Sequence[MinuteRange],
-    boundary: datetime,
-) -> tuple[tuple[MinuteRange, ...], tuple[MinuteRange, ...]]:
-    return _split_ordered(normalize_ranges(ranges), boundary)
-
-
 def _intersect_ordered(
     first: Sequence[MinuteRange], second: Sequence[MinuteRange]
 ) -> tuple[MinuteRange, ...]:

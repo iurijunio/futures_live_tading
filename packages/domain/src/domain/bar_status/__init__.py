@@ -35,7 +35,6 @@ from domain.bar_status.minute_status import (
     minute_boundary,
     minute_status_ranges,
     normalize_ranges,
-    split_ranges,
     subtract_ranges,
     unverified_last_day,
 )
@@ -70,7 +69,6 @@ __all__ = [
     "normalize_ranges",
     "record_gaps",
     "session_window",
-    "split_ranges",
     "status_report",
     "subtract_ranges",
     "unverified_last_day",

@@ -13,7 +13,7 @@ from backfill_support import (
     status_day,
     windows_for,
 )
-from contracts.alerts import AlertKind, BackfillAlert, decode_alert
+from contracts.alerts import AlertKind
 from contracts.reference import ReferenceData
 from daily_support import make_daily_market
 from domain.bar_status import DayStatus
@@ -25,7 +25,7 @@ from history_backfill.fetch import FetchOutcome, FetchResult
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner, LoadScope
 from history_backfill.schedule import AlertReporter, FetchObserver
 from history_backfill.store import AlertPublisher, StoreClient
-from load_support import LoadBus, SessionFetcher, days_with_status
+from load_support import LoadBus, SessionFetcher, _alerts, days_with_status
 from test_initial_load import RETRY_TRIES, RunOptions, contracts, run_load, statuses_for
 
 NOW_NS = to_ns(datetime(2026, 12, 30, 12, tzinfo=UTC))
@@ -69,10 +69,6 @@ def _empty_fetcher(reference: ReferenceData) -> SessionFetcher:
 
 def _filled_fetcher(reference: ReferenceData, hole: date) -> SessionFetcher:
     return SessionFetcher(reference, has_bars=lambda _expiry, day: day == hole)
-
-
-def _alerts(bus: LoadBus) -> list[BackfillAlert]:
-    return [decode_alert(payload) for _, payload in bus.published]
 
 
 def _probe_statuses(reference: ReferenceData) -> dict:

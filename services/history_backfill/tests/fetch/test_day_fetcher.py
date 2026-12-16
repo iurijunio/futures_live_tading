@@ -89,28 +89,16 @@ def history_config(bars: tuple[object, ...] = BARS, **overrides: object) -> Fake
     return FakeConfig(**values)  # type: ignore[arg-type]
 
 
-def test_complete_reply_needs_no_retry(market_dir: Path) -> None:
+@pytest.mark.parametrize("bars", [BARS, ()], ids=["bars", "empty"])
+def test_complete_reply_is_settled_without_retry(market_dir: Path, bars: tuple[object, ...]) -> None:
     async def scenario() -> None:
-        result, bridge, waits = await run_fetch(market_dir, history_config())
+        config = history_config(bars=bars) if bars else FakeConfig()
+        result, bridge, waits = await run_fetch(market_dir, config)
 
-        assert [bar.ts for bar in result.bars] == [item.ts for item in BARS]
-        assert result.outcome.complete
-        assert result.outcome.connected
-        assert result.outcome.tries == 1
-        assert result.outcome.fetched_at == FIXED_NS
-        assert waits == []
-        assert bridge.history_requests.qsize() == 1
-
-    asyncio.run(scenario())
-
-
-def test_empty_complete_reply_is_settled_without_retry(market_dir: Path) -> None:
-    async def scenario() -> None:
-        result, bridge, waits = await run_fetch(market_dir, FakeConfig())
-
-        assert result.bars == ()
+        assert [item.ts for item in result.bars] == [item.ts for item in bars]
         assert result.outcome.complete and result.outcome.connected
         assert result.outcome.tries == 1
+        assert result.outcome.fetched_at == FIXED_NS
         assert waits == []
         assert bridge.history_requests.qsize() == 1
 
@@ -137,21 +125,16 @@ def test_bridge_error_codes_are_retried(code: BridgeErrorCode, market_dir: Path)
     asyncio.run(scenario())
 
 
-def test_missing_end_marker_is_retried(market_dir: Path) -> None:
+@pytest.mark.parametrize(
+    "config",
+    [
+        history_config(bars=BARS[:1], behavior=HistoryBehavior.MISSING_END),
+        history_config(behavior=HistoryBehavior.WRONG_COUNT),
+    ],
+    ids=["missing_end", "wrong_count"],
+)
+def test_incomplete_history_is_retried(config: FakeConfig, market_dir: Path) -> None:
     async def scenario() -> None:
-        config = history_config(bars=BARS[:1], behavior=HistoryBehavior.MISSING_END)
-        result, _bridge, waits = await run_fetch(market_dir, config)
-
-        assert not result.outcome.complete
-        assert result.outcome.tries == RETRY.tries
-        assert waits == [RETRY.first_wait, RETRY.first_wait * RETRY.factor]
-
-    asyncio.run(scenario())
-
-
-def test_wrong_declared_count_is_retried(market_dir: Path) -> None:
-    async def scenario() -> None:
-        config = history_config(behavior=HistoryBehavior.WRONG_COUNT)
         result, _bridge, waits = await run_fetch(market_dir, config)
 
         assert not result.outcome.complete

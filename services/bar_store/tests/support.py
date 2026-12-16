@@ -12,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from bar_store.bus import BusHandlers
 from bar_store.storage import BarStore
+from bar_store.storage.errors import StorageError
 from contracts.bar_files import TABLE_SCHEMAS, TableName, current_files
 from contracts.bar_store import (
     SCHEMA_VERSION,
@@ -37,6 +38,11 @@ from contracts.subjects import (
 )
 from domain.bar_status import FetchCoverage, MinuteStatus
 from domain.calendar import MinuteRange, WeeklySchedule, expected_minutes
+
+
+class SimulatedCrashError(StorageError):
+    """Test hook that stops a commit before the manifest switch."""
+
 
 ROOT = Path(__file__).resolve().parents[3]
 MARKET = ROOT / "config" / "market"

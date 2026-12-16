@@ -9,8 +9,6 @@ from domain.bar_status import FetchCoverage
 from domain.calendar import MinuteRange, WeeklySchedule, expected_minutes
 from domain.expiry import Contract
 
-from bar_store.batch_write.models import FetchTime
-
 
 def row(contract: Contract, record: FetchRecord) -> dict[str, object]:
     return {
@@ -53,7 +51,3 @@ def coverage(
         if any(item.start < end and item.end > start for item in session):
             ranges.append(MinuteRange(start, end))
     return FetchCoverage(tuple(ranges))
-
-
-def fetch_time(record: FetchRecord) -> FetchTime:
-    return FetchTime(bar_datetime(record.fetched_at))

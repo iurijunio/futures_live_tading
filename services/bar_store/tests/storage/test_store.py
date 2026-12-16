@@ -7,7 +7,7 @@ import duckdb
 import pytest
 from bar_store.config import StorageConfig
 from bar_store.storage import BarStore
-from bar_store.storage.errors import InstanceLockedError, SimulatedCrashError
+from bar_store.storage.errors import InstanceLockedError
 from bar_store.storage.manifest_io import snapshots
 from bar_store_sample_data import (
     current_bar_paths,
@@ -16,6 +16,7 @@ from bar_store_sample_data import (
     tables_with_bars,
 )
 from contracts.bar_files import MANIFEST_FILE, current_files
+from support import SimulatedCrashError
 
 OLD_PRICE = 100
 NEW_PRICE = 200

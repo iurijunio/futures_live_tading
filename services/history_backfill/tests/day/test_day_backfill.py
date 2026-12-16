@@ -1,12 +1,12 @@
 import asyncio
-import json
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any
 
 import pytest
 from backfill_support import (
+    FIXED_NS,
     NS_PER_MINUTE,
+    START_NS,
     TEST_EXPIRY,
     TEST_SYMBOL,
     FakeBus,
@@ -33,6 +33,7 @@ from contracts.bar_store import (
 )
 from contracts.reference import ReferenceData
 from contracts.subjects import ALERTS_HISTORY_BACKFILL, BAR_STORE_BATCH, BAR_STORE_WRITE
+from daily_support import logs
 from domain.bar_status import DayStatus
 from domain.expiry import Contract, ExpiryCalendar, generate_contracts
 from history_backfill.day import DayBackfill, DayInput, DayResult
@@ -155,10 +156,6 @@ def run_hole(
     return asyncio.run(backfill.retry_hole(contract_for(reference), DAY, above=0))
 
 
-def logs(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-
-
 def batch_messages(bus: FakeBus, reference: ReferenceData) -> list[object]:
     return [
         decode_message(payload, reference.registry)
@@ -252,6 +249,24 @@ def test_fetch_before_close_is_not_marked_final(
     assert any(
         item["event"] == "day_skipped" and item.get("reason") == "fetch_before_close" for item in entries
     )
+
+
+def test_day_without_a_session_is_not_marked_final(
+    reference: ReferenceData, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bus = FakeBus(reference.registry)
+    day = date(2025, 12, 25)
+    outcome = FetchOutcome(True, True, True, TRIES, FIXED_NS)
+    fetcher = ScriptedFetcher(FetchResult((), outcome))
+    backfill = service(reference, fetcher, bus, FIXED_NS)
+    inputs = [DayInput(day, FetchResult((), outcome), (START_NS, START_NS + 3 * NS_PER_MINUTE))]
+
+    result = asyncio.run(backfill.settle_many(contract_for(reference), inputs))[0]
+
+    assert result.status is None and result.error is None
+    assert bus.requests == []
+    entries = logs(capsys)
+    assert any(item["event"] == "day_skipped" and item.get("reason") == "no_session" for item in entries)
 
 
 def test_session_open_is_not_marked_final(

@@ -7,7 +7,7 @@ import pytest
 from bar_store.batch_write import BatchWriter
 from bar_store.config import StorageConfig
 from bar_store.storage import MIGRATION_NAME, BarStore, InstanceLock
-from bar_store.storage.errors import SimulatedCrashError, StorageMigrationError
+from bar_store.storage.errors import StorageMigrationError
 from bar_store.storage.manifest_io import snapshots
 from bar_store.storage.migrations import apply_migrations
 from bar_store_sample_data import make_bars
@@ -26,7 +26,16 @@ from contracts.bar_files import (
 from contracts.bar_store import SCHEMA_VERSION as MESSAGE_VERSION
 from contracts.bar_store import BatchDayKey, BatchMark, CommitBatch, ContractKey, StageBars
 from contracts.reference import ReferenceData
-from support import FIXED_NOW, TEST_EXPIRY, TEST_SYMBOL, final_message, session_bars, table_rows, to_ns
+from support import (
+    FIXED_NOW,
+    TEST_EXPIRY,
+    TEST_SYMBOL,
+    SimulatedCrashError,
+    final_message,
+    session_bars,
+    table_rows,
+    to_ns,
+)
 
 
 def test_start_creates_the_initial_generation(config: StorageConfig) -> None:
