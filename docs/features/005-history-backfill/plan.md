@@ -20,11 +20,8 @@ Three runs, one implementer session each:
 Progress (2026-12-14): all seven tasks are done and reviewed on `feature/history-backfill`. The flow
 allows one implement stage per run, so tasks 003 to 006 each took their own run, plus bugfix runs for
 review leftovers. Simplified on 2026-12-14 by the owner: the manual command, `scripts/backfill_status.py`
-and the second daily run were removed. Left: AC18 by the owner
-(`ac18-runbook.md`), then the merge into main.
-
-After run 3 the owner runs the service once against the real NT8 bridge and `bar_store` (AC18);
-`docs/features/005-history-backfill/evidence.md` holds the status report it prints.
+and the second daily run were removed. The real run was done on
+2026-12-15 (`evidence.md`), the short-day retry was added after it, and the feature was merged into main.
 
 ## Constitution changes (before run 1, owner approves)
 - Folder rule, `services/<name>/`: "A service imports `domain` and `contracts`, and `bridge_client`

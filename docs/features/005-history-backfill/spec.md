@@ -68,6 +68,14 @@ per contract.
   hole), not for every contract. Days already stored as `final_no_data` are covered without a manual
   step; bars arriving on a hole day are stored and the day becomes final, and the final-day guard for
   days that have bars is not weakened. Each hole is logged as `hole_found` and `hole_filled`.
+- **A short day:** NinjaTrader's history servers do not hold the same days, so a day can arrive with only
+  part of its bars. A day is short when it has less than `load.short_day_ratio` of the bars of the
+  well-traded days around it (at most a week apart) in the same contract; closed holidays and thin
+  contracts are never short. What arrived is stored. The start and each daily run ask every short day
+  once more, up to `load.short_day_tries` times since the service started. An answer with more bars is
+  written; one that makes the day whole also replaces stored bars that differ, past the final-day guard,
+  and the store logs each replaced value. Days still short after the last try go out in one
+  `source_hole` alert per symbol; early closes are only logged. Smaller gaps are not detected.
 - **Daily update timing:** one download per closed session, `schedule.update_delay_hours` after the
   close (owner choice: 15 hours, so NinjaTrader's late corrections are included). Timing comes from
   each calendar group's schedule; nothing fixed in code.
@@ -76,7 +84,7 @@ per contract.
   store does not hold as final (including days missed while the service was down or asleep), and goes
   forward and back over contracts with the same stop rules. A day whose update delay has not passed
   is left out of a daily run. The walk resumes where it stopped after an outage. Holes are asked again
-  once per daily run; the `source_hole` alert and the per-contract summary are written only at start.
+  once per daily run; the `source_hole` alert for holes and the per-contract summary are written only at start.
   A day that traded or failed but is still not final after the run gets a `day_not_final` alert.
 - **Final mark:** a day is marked final only after its session closed, from a complete reply with
   the feed connected before and after. Missing minutes are recorded as gaps, not hidden.
@@ -90,7 +98,7 @@ per contract.
 On `alerts.history_backfill` (and as a JSON log line; alert schema version 2): kind, contract or none,
 day or none, detail, time. Kinds: `bridge_unreachable`, `store_unreachable`, `store_error`,
 `final_day_guard`, `day_not_final`, `source_hole`. One `source_hole` alert per symbol per start lists
-its holes as date ranges in `detail`.
+its holes as date ranges in `detail`; another lists the days still short after the last try.
 
 ## Removed (does not serve the goal)
 - The manual range command (`history_backfill.command`, `--from/--to/--force`) and its exit codes.
@@ -122,6 +130,8 @@ its holes as date ranges in `detail`.
 - AC10: Real run on the owner's machine: the full MNQ history NinjaTrader has (the owner's own
   export has every quarterly contract from 06-19 to 12-26, about 4 to 5 MB of 1-minute bars each)
   ends up in `bar_store`, with per-contract day counts in line with that export.
+- AC11: A day that arrives short is completed when a later run gets the whole day; one that stays short
+  is asked the configured number of times, alerted once and not asked again.
 
 ## Out of scope
 - Continuous series and rolls (later feature).
