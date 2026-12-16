@@ -1,4 +1,4 @@
-# Architecture review of commit 713a018
+# Architecture review of commit e182f03
 
 Independent review (Claude agent, read-only), 2026-12-14. Verdict: sound with corrections.
 
@@ -42,4 +42,4 @@ Independent review (Claude agent, read-only), 2026-12-14. Verdict: sound with co
 - Constitution amendment: service list, `execution` vs `sim_execution`, the operator-action rule, and whether it
   applies to approved 005.
 - Alerts and order events in JetStream now (contracts change in sim-execution) or later.
-- Whether commit 713a018 stays (approved) or is reverted.
+- Whether commit e182f03 stays (approved) or is reverted.

@@ -40,7 +40,7 @@ Rules every agent follows in this project. Short, checkable, no wishes.
   (CME groups today: 18:00 to 17:00 America/New_York). No code names an instrument.
 
 ## Rules
-- Code standard: `.flow/code-standards.md`. Everything in the repo is in English.
+- Code standard: `docs/code-standards.md`. Everything in the repo is in English.
 - Only `bar_store` writes Parquet files. Others read through DuckDB or ask it on the bus.
 - Every order goes through `risk_guard` before `execution` sends it to the bridge.
 - Bar appends are idempotent: writing the same bar twice leaves one row.

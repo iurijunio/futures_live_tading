@@ -3,7 +3,7 @@
 Real runs on the owner's Windows machine, with NinjaTrader 8 connected, on 2026-12-15.
 
 ## Full MNQ load from zero
-Run on the code of `03f28b7`, from an empty store, 20:40:57 to 20:49:41 (8 min 40 s).
+Run on the code of `3ee5cb9`, from an empty store, 20:40:57 to 20:49:41 (8 min 40 s).
 33 contracts, 2019-05-06 to 2026-12-15, 3,971,068 bars, no duplicates, no errors in the logs.
 
 | Process | Peak memory | CPU time |
@@ -21,7 +21,7 @@ for 2027-06, no alerts.
 
 ## Short days
 The full load left four short MNQ days, because NinjaTrader was connected to a history server without
-them. The service of `c908ca2` was started on a copy of that store, with NinjaTrader on another server.
+them. The service of `cbf3b3a` was started on a copy of that store, with NinjaTrader on another server.
 
 | Contract | Day | Before | After |
 |---|---|---|---|

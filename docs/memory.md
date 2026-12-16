@@ -20,7 +20,7 @@ Add with `remember`; when full, prune the oldest or stale lines first.
 
 - Each service that needs NT8 connects directly with bridge_client (AddOn allows 32 sessions); no NT8 proxy service unless NT8 must be network-isolated.
 - Code two services share goes to packages/service_kit (runtime helpers), contracts (formats) or domain (rules, constants); never a copy per service.
-- Frontend talks only to api_gateway (owner kept 713a018, 2026-12-14). From nt-bridge-orders on, each spec names the NATS subjects of its owner actions and events; Security and JetStream are open owner decisions (docs/architecture.md).
+- Frontend talks only to api_gateway (owner kept e182f03, 2026-12-14). From nt-bridge-orders on, each spec names the NATS subjects of its owner actions and events; Security and JetStream are open owner decisions (docs/architecture.md).
 - No mock-shaped names: execution serves SIM and real accounts alike; SIM is configuration, not a separate service (owner, 2026-12-14).
 - Reply to the owner in Portuguese, plain and short, even right after long English output (owner, 2026-12-14).
 - Data comparisons and bulk reading go to a cheap agent; the coordinator gets only the summary (owner, 2026-12-15).

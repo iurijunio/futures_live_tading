@@ -5,3 +5,5 @@ commit, merge or push. Approval covers only what it names. This applies to the c
 and wins over any "commit" step in `.flow/`.
 
 When work is ready: leave it uncommitted, tell the owner what changed and what was tested, and ask.
+
+Never add a `Co-Authored-By` line or any other AI attribution to commit messages or pull requests.

@@ -70,7 +70,7 @@ flowchart LR
 - `scripts/check_bridge.py`: check the AddOn end to end.
 
 ## Open decisions
-Recorded in `docs/research/architecture-review-713a018.md`. The owner decides them when the
+Recorded in `docs/research/architecture-review-e182f03.md`. The owner decides them when the
 `nt-bridge-orders` and `execution` specs are written: NATS and gateway security, whether manual
 orders may come from the screen, OS service manager or own supervisor, and whether alerts
 and order events are kept in JetStream.
