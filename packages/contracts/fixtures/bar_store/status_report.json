@@ -1,1 +1,1 @@
-{"type":"status_report","schema_version":1,"contract":{"symbol":"MNQ","expiry":"2027-03"},"first_trade_date":"2025-01-01","last_trade_date":"2025-01-31","as_of":1735783200000000000}
+{"type":"status_report","schema_version":2,"contract":{"symbol":"MNQ","expiry":"2027-03"},"first_trade_date":"2025-01-01","last_trade_date":"2025-01-31","as_of":1735783200000000000}

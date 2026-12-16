@@ -11,9 +11,9 @@ Paths below are relative to that project. Check the code before porting anything
 | Refuse a partial day instead of deleting what is stored | `core/captura.py` | history-backfill |
 | Validate OHLC coherence and duplicate timestamps; log every load | `core/ingest.py`, `core/schema.sql` | bar-store |
 | Atomic Parquet swap with rollback; single-writer lock | `core/db_manager.py` | bar-store |
-| Order journal written and fsynced before sending; state rebuilt from it | `core/diario_ordens.py` | sim-execution |
-| Uncertain send: check history before resending | `core/corretora.py`, `core/ordens.py` | sim-execution |
-| Stale or partial snapshot allows only protective orders and exits | `core/ordens.py` | sim-execution, risk-guard |
+| Order journal written and fsynced before sending; state rebuilt from it | `core/diario_ordens.py` | execution |
+| Uncertain send: check history before resending | `core/corretora.py`, `core/ordens.py` | execution |
+| Stale or partial snapshot allows only protective orders and exits | `core/ordens.py` | execution, risk-guard |
 | Daily loss lock at 90% of the limit; kill switch that works without the database | `core/ordens.py`, `core/comandos.py` | risk-guard |
 | Warn when live signals diverge from recalculated ones | `core/conferencia_ordens.py` | strategy-runner |
 | Supervisor restarts the process with backoff | `captura.bat` | each service |

@@ -10,6 +10,7 @@ class FetchOutcome:
     connected_after: bool
     tries: int
     fetched_at: int
+    unknown_contract: bool = False  # the bridge answered that the data source does not know the contract
 
     @property
     def connected(self) -> bool:

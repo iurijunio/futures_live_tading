@@ -39,7 +39,7 @@ def _active_expiry(service: ServiceBundle, day: date, contracts: tuple[object, .
     if not session:
         return None
     for contract in contracts:
-        if session[0].start >= contract.first_minute and session[-1].end <= contract.last_minute:
+        if session[0].start >= contract.active_from and session[-1].end <= contract.last_minute:
             return contract.expiry
     return None
 

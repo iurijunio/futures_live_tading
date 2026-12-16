@@ -10,23 +10,26 @@ from contracts.bar_files import (
     decode_manifest,
     encode_manifest,
 )
+from service_kit.logging import log_event
 
-from bar_store.logging import log_event
 from bar_store.storage.errors import StorageError
 
 SNAPSHOT_DIR = "generations"
 TEMP_SUFFIX = ".tmp"
 
 
-def write_manifest(data_dir: Path, manifest: FileManifest, retries: int, delay: float) -> None:
-    payload = encode_manifest(manifest, data_dir)
-    write_atomic(data_dir / MANIFEST_FILE, payload, retries, delay)
+def write_manifest(
+    data_dir: Path, manifest: FileManifest, retries: int, delay: float, payload: bytes | None = None
+) -> None:
+    data = payload if payload is not None else encode_manifest(manifest, data_dir)
+    write_atomic(data_dir / MANIFEST_FILE, data, retries, delay)
 
 
-def write_snapshot(data_dir: Path, manifest: FileManifest, retries: int, delay: float) -> None:
-    write_atomic(
-        snapshot_path(data_dir, manifest.generation), encode_manifest(manifest, data_dir), retries, delay
-    )
+def write_snapshot(
+    data_dir: Path, manifest: FileManifest, retries: int, delay: float, payload: bytes | None = None
+) -> None:
+    data = payload if payload is not None else encode_manifest(manifest, data_dir)
+    write_atomic(snapshot_path(data_dir, manifest.generation), data, retries, delay)
 
 
 def manifest_temp_files(data_dir: Path) -> tuple[Path, ...]:

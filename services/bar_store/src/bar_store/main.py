@@ -7,11 +7,11 @@ from typing import Protocol
 
 from contracts.reference import ReferenceData, load_reference
 from nats.errors import Error as NatsError
+from service_kit.logging import log_event
 
 from bar_store.batch_write import BatchWriter
 from bar_store.bus import BusHandlers, NatsBus
 from bar_store.config import DEFAULT_CONFIG_FILE, BarStoreConfig, load_config
-from bar_store.logging import log_event
 from bar_store.status_report import StatusReader
 from bar_store.storage import BarStore, StorageError
 

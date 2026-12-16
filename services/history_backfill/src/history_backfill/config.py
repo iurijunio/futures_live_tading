@@ -15,13 +15,13 @@ DEFAULT_HOST = "127.0.0.1"  # static-ok: local default, overridden by the config
 DEFAULT_PORT = 9090
 MAX_PORT = 65535
 DEFAULT_HISTORY_TIMEOUT = 60.0
-DEFAULT_NATS_URL = "nats://localhost:4222"  # static-ok: local default, overridden by the config file
 DEFAULT_REQUEST_TIMEOUT = 30.0
 DEFAULT_FIRST_WAIT = 1.0
 DEFAULT_FACTOR = 2.0
 DEFAULT_TRIES = 3
-DEFAULT_AFTER_CLOSE_MINUTES = 30
-DEFAULT_SECOND_HOURS = 15
+DEFAULT_SHORT_DAY_RATIO = 0.5
+DEFAULT_SHORT_DAY_TRIES = 5
+DEFAULT_UPDATE_HOURS = 15  # one run per closed session, late enough for NinjaTrader's corrections
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +33,7 @@ class BridgeConfig:
 
 @dataclass(frozen=True, slots=True)
 class StoreConfig:
-    nats_url: str = DEFAULT_NATS_URL
+    nats_url: str
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT
 
 
@@ -46,12 +46,15 @@ class RetryConfig:
 
 @dataclass(frozen=True, slots=True)
 class ScheduleConfig:
-    after_close_delay: timedelta = timedelta(minutes=DEFAULT_AFTER_CLOSE_MINUTES)
-    second_delay: timedelta = timedelta(hours=DEFAULT_SECOND_HOURS)
+    update_delay: timedelta = timedelta(hours=DEFAULT_UPDATE_HOURS)
 
 
 @dataclass(frozen=True, slots=True)
 class LoadConfig:
+    max_bridge_failures: int
+    request_months: int
+    short_day_ratio: float = DEFAULT_SHORT_DAY_RATIO
+    short_day_tries: int = DEFAULT_SHORT_DAY_TRIES
     earliest: Mapping[str, date] = field(default_factory=dict)
 
 
@@ -79,7 +82,7 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
             history_timeout=bridge.get("history_timeout", DEFAULT_HISTORY_TIMEOUT),
         ),
         store=StoreConfig(
-            nats_url=store.get("nats_url", DEFAULT_NATS_URL),
+            nats_url=_nats_url(path, store),
             request_timeout=store.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
         ),
         retry=RetryConfig(
@@ -88,16 +91,34 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
             tries=retry.get("tries", DEFAULT_TRIES),
         ),
         schedule=ScheduleConfig(
-            after_close_delay=timedelta(
-                minutes=schedule.get("after_close_delay_minutes", DEFAULT_AFTER_CLOSE_MINUTES)
-            ),
-            second_delay=timedelta(hours=schedule.get("second_delay_hours", DEFAULT_SECOND_HOURS)),
+            update_delay=timedelta(hours=schedule.get("update_delay_hours", DEFAULT_UPDATE_HOURS)),
         ),
-        load=LoadConfig(earliest=_earliest(path, raw.get("load", {}))),
+        load=_load(path, raw.get("load", {})),
         token=os.environ.get(TOKEN_ENV, ""),
     )
     _validate(path, config)
     return config
+
+
+def _load(path: Path, raw: Mapping[str, Any]) -> LoadConfig:
+    limit = _whole_number(path, raw, "max_bridge_failures")
+    months = _whole_number(path, raw, "request_months")
+    return LoadConfig(
+        max_bridge_failures=limit,
+        request_months=months,
+        short_day_ratio=raw.get("short_day_ratio", DEFAULT_SHORT_DAY_RATIO),
+        short_day_tries=raw.get("short_day_tries", DEFAULT_SHORT_DAY_TRIES),
+        earliest=_earliest(path, raw),
+    )
+
+
+def _whole_number(path: Path, raw: Mapping[str, Any], key: str) -> int:
+    if key not in raw:
+        raise ValueError(f"{path}: load.{key} is required")
+    value = raw[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ValueError(f"{path}: load.{key} must be a whole number of at least 1")
+    return value
 
 
 def _earliest(path: Path, raw: Mapping[str, Any]) -> Mapping[str, date]:
@@ -110,9 +131,19 @@ def _earliest(path: Path, raw: Mapping[str, Any]) -> Mapping[str, date]:
     return result
 
 
+def _nats_url(path: Path, store: Mapping[str, Any]) -> str:
+    if "nats_url" not in store:
+        raise ValueError(f"{path}: store.nats_url is required")
+    url = store["nats_url"]
+    if not isinstance(url, str) or not url.startswith("nats://"):
+        raise ValueError(f"{path}: store.nats_url must start with nats://")
+    return url
+
+
 def _validate(path: Path, config: BackfillConfig) -> None:
     _validate_endpoints(path, config)
     _validate_timing(path, config)
+    _validate_short_days(path, config.load)
     if not config.token:
         raise ValueError(f"{TOKEN_ENV} is not set")
 
@@ -124,8 +155,6 @@ def _validate_endpoints(path: Path, config: BackfillConfig) -> None:
         raise ValueError(f"{path}: bridge.port must be between 1 and {MAX_PORT}")
     if config.bridge.history_timeout <= 0:
         raise ValueError(f"{path}: bridge.history_timeout must be positive")
-    if not config.store.nats_url.startswith("nats://"):
-        raise ValueError(f"{path}: store.nats_url must start with nats://")
     if config.store.request_timeout <= 0:
         raise ValueError(f"{path}: store.request_timeout must be positive")
 
@@ -137,7 +166,12 @@ def _validate_timing(path: Path, config: BackfillConfig) -> None:
         raise ValueError(f"{path}: retry.factor must be at least 1")
     if config.retry.tries < 1:
         raise ValueError(f"{path}: retry.tries must be at least 1")
-    if config.schedule.after_close_delay < timedelta(0):
-        raise ValueError(f"{path}: schedule.after_close_delay_minutes cannot be negative")
-    if config.schedule.second_delay < timedelta(0):
-        raise ValueError(f"{path}: schedule.second_delay_hours cannot be negative")
+    if config.schedule.update_delay < timedelta(0):
+        raise ValueError(f"{path}: schedule.update_delay_hours cannot be negative")
+
+
+def _validate_short_days(path: Path, load: LoadConfig) -> None:
+    if not 0 < load.short_day_ratio < 1:
+        raise ValueError(f"{path}: load.short_day_ratio must be between 0 and 1")
+    if not isinstance(load.short_day_tries, int) or load.short_day_tries < 1:
+        raise ValueError(f"{path}: load.short_day_tries must be a whole number of at least 1")

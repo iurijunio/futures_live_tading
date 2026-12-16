@@ -48,7 +48,8 @@
       "runs": [
         "nt-bridge-client"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "3f66df",
@@ -88,7 +89,8 @@
       "runs": [
         "nt-bridge-addon"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "91cfdb",
@@ -108,7 +110,8 @@
       "runs": [
         "bar-store-reference"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "ab3039",
@@ -128,7 +131,8 @@
       "runs": [
         "bar-store-reference"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "41ddc5",
@@ -148,7 +152,8 @@
       "runs": [
         "bar-store-registry"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "f8cbaf",
@@ -159,7 +164,8 @@
         "bar-store-rules",
         "bar-store-status"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "936b38",
@@ -169,7 +175,8 @@
       "runs": [
         "bar-store-rules"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "74879f",
@@ -189,7 +196,8 @@
       "runs": [
         "bar-store-rules"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "f1dbb6",
@@ -199,7 +207,8 @@
       "runs": [
         "bar-store-status"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "1d49d0",
@@ -219,7 +228,8 @@
       "runs": [
         "bar-store-status"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "0e98a9",
@@ -229,7 +239,8 @@
       "runs": [
         "bar-store-contracts"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "4c370c",
@@ -239,7 +250,8 @@
       "runs": [
         "bar-store-engine"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "617ae9",
@@ -249,7 +261,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "script"
     },
     {
       "id": "f3d185",
@@ -259,7 +272,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "8d1e96",
@@ -269,7 +283,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "rejected",
+      "form": null
     },
     {
       "id": "666821",
@@ -298,6 +313,179 @@
       "count": 1,
       "runs": [
         "history-backfill-r1"
+      ],
+      "status": "promoted",
+      "form": "check"
+    },
+    {
+      "id": "f219a0",
+      "kind": "suggest",
+      "text": "Add one public datetime-to-nanoseconds helper to `packages/domain/src/domain/bars.py` and switch `DayBackfill`, `services/history_backfill/tests/backfill_support.py`, `domain/batch_checks/checks.py` and `bar_store/status_report/reader.py` to it; the same conversion is now copied four times and `test_one_definition.py` guards only `NS_PER_MINUTE`, not the conversion.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run2"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "4d5a1d",
+      "kind": "suggest",
+      "text": "Add a `def to_ns`/`NS_PER_MICROSECOND =` pattern to `packages/service_kit/tests/test_one_definition.py` so the new one-definition rule for the datetime-to-nanoseconds helper is enforced by tests instead of review.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "b4b914",
+      "kind": "suggest",
+      "text": "Add `NS_PER_MICROSECOND =` and `def to_ns` patterns to `packages/service_kit/tests/test_one_definition.py` so copies of the nanosecond helper and constant are caught by a test instead of review.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d8c9a4",
+      "kind": "suggest",
+      "text": "AC18, from the repo root: terminal 1 `uv sync` then `nats-server -c infra/nats/nats.conf`; terminal 2 `NT_BRIDGE_TOKEN=<token> uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it waiting in the live-bar check (it derives the recent session day and expiry); terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.main`. Start terminal 4 while terminal 2 is still connected. After the service logs `day_final`, print the store's closed-day statuses:",
+      "count": 1,
+      "runs": [
+        "history-backfill-run5"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d18599",
+      "kind": "suggest",
+      "text": "AC18 runbook from the repo root in PowerShell: `$env:NT_BRIDGE_TOKEN = \"<token>\"`; terminal 1 `nats-server -c infra/nats/nats.conf`; terminal 2 `uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` left connected; terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `uv run python -m history_backfill.main`; after a closed MNQ day is logged `final` or `final_with_gaps`, run `uv run python scripts/backfill_status.py --symbol MNQ --expiry <expiry> --from <first> --to <last>` and copy its lines, the `day_final` JSON lines and the `PASS ...` lines from terminal 2 into `docs/features/005-history-backfill/evidence.md`, noting that terminal 2 stayed connected during the fetch.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run5-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "2bcd09",
+      "kind": "suggest",
+      "text": "AC18 runbook from the repo root in PowerShell (no heredoc): `$env:NT_BRIDGE_TOKEN = \"<token>\"` in every terminal; terminal 1 `nats-server -c infra/nats/nats.conf`; terminal 2 `uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it connected in the live-bar wait; terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `uv run python -m history_backfill.main` started while terminal 2 is still connected. After the service logs `day_final` with `final` or `final_with_gaps` for a closed MNQ day, run `uv run python scripts/backfill_status.py --symbol MNQ --expiry <expiry> --from <first> --to <last>` and copy its `YYYY-MM-DD <status>` lines, the `day_final` JSON lines and the `PASS ...` lines from terminal 2 into `docs/features/005-history-backfill/evidence.md`, noting that terminal 2 stayed connected during the fetch.",
+      "count": 2,
+      "runs": [
+        "history-backfill-run5-fixes",
+        "history-backfill-run6-fixes"
+      ],
+      "status": "rejected",
+      "form": "covered by docs/features/005-history-backfill/ac18-runbook.md"
+    },
+    {
+      "id": "0c687f",
+      "kind": "suggest",
+      "text": "Run one real check after this change: `node .flow/lib/cli.mjs` path unchanged; rerun the history backfill against the AddOn for `MNQ 2026-12` one day and read `history_failed` in the service log; it names the rejected bar check.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "dae18b",
+      "kind": "suggest",
+      "text": "Add the `_connection_lost` stale-connection guard (see BLOCKING) with a FakeBridge test.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "9a43c6",
+      "kind": "suggest",
+      "text": "If the AddOn is the one sending a symbol other than `MasterInstrument.Name`, that fix belongs in the AddOn (BridgeBar.cs:33); needs owner approval because the AddOn is out of this task's scope.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a85ce6",
+      "kind": "suggest",
+      "text": "Rerun AC18 following the new runbook order (check_bridge alone to exit, then the services). Look for `bridge_session_lost` in the service log; during the real run it should be absent if nothing else connects to the AddOn.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "6b043a",
+      "kind": "suggest",
+      "text": "Consider a service-side test for `bridge_session_lost` logging in services/history_backfill/tests/fetch/ (needs a takeover during a fetch).",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "e0efa0",
+      "kind": "suggest",
+      "text": "Add a test that runs `DailyRuns.execute` with an unknown contract (the code path is shared, so only a regression guard is missing).",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a1ae51",
+      "kind": "suggest",
+      "text": "Add an explicit assertion for the holiday-expiry day (2025-04-18 in the test instrument) so a regression in the closed-day rule fails by name, not through the walk.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "3a58d4",
+      "kind": "suggest",
+      "text": "Add a `DailyRuns.execute` regression test with an unknown contract, as the review suggested.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "570614",
+      "kind": "suggest",
+      "text": "Batch the writes and marks per range in `bar_store` (one write and one mark batch per month instead of per day). That would cut the store requests about 20-fold; it is a `contracts` and `bar_store` change, so it needs the owner's go-ahead.",
+      "count": 1,
+      "runs": [
+        "history-backfill-contract-life"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "b88a5f",
+      "kind": "suggest",
+      "text": "The store should record a tried day even when no bars came back (the \"tried\" fact), so a failed day is always visible to `bar_store.status`. That closes the open case above and is the one change that would make the retry rule complete.",
+      "count": 1,
+      "runs": [
+        "history-backfill-simplify"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a96608",
+      "kind": "suggest",
+      "text": "Add a reusable comparison script under scripts/ (export vs manifest file list, contract-by-contract missing dates/minutes, price and volume diffs) so AC10 can be re-run after each load without rebuilding this analysis.",
+      "count": 1,
+      "runs": [
+        "history-backfill-compare"
       ],
       "status": "open"
     }

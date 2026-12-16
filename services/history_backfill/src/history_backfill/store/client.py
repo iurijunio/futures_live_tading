@@ -5,8 +5,13 @@ from typing import Protocol, cast
 
 import msgspec
 from contracts.bar_store import (
+    SCHEMA_VERSION,
+    CommitBatch,
+    CommitBatchResult,
     MarkFinal,
     MarkFinalResult,
+    StageBars,
+    StageBarsResult,
     StatusDay,
     StatusReport,
     StatusReportResult,
@@ -17,10 +22,15 @@ from contracts.bar_store import (
     decode_message,
     encode_message,
 )
-from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
+from contracts.subjects import BAR_STORE_BATCH, BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
 from domain.registry import Registry
 
-from history_backfill.store.errors import StoreReplyError, UnexpectedReplyError
+from history_backfill.store.errors import (
+    STORE_TRANSPORT_ERRORS,
+    StoreReplyError,
+    StoreUnreachableError,
+    UnexpectedReplyError,
+)
 
 
 class Bus(Protocol):
@@ -40,6 +50,12 @@ class StoreClient:
     async def mark_final(self, message: MarkFinal) -> MarkFinalResult:
         return await self._request(BAR_STORE_MARK_FINAL, message, MarkFinalResult)
 
+    async def stage_bars(self, message: StageBars) -> StageBarsResult:
+        return await self._request(BAR_STORE_BATCH, message, StageBarsResult)
+
+    async def commit_batch(self, message: CommitBatch) -> CommitBatchResult:
+        return await self._request(BAR_STORE_BATCH, message, CommitBatchResult)
+
     async def status(self, message: StatusReport) -> StatusReportResult:
         first = date.fromisoformat(message.first_trade_date)
         last = date.fromisoformat(message.last_trade_date)
@@ -52,7 +68,7 @@ class StoreClient:
                 continue
             days.extend(page.days)
             current = date.fromisoformat(page.days[-1].trade_date) + timedelta(days=1)
-        return StatusReportResult(schema_version=1, days=days)
+        return StatusReportResult(schema_version=SCHEMA_VERSION, days=days)
 
     async def _page(self, message: StatusReport, first: date) -> StatusReportResult:
         request = msgspec.structs.replace(message, first_trade_date=first.isoformat())
@@ -64,7 +80,10 @@ class StoreClient:
         message: StoreMessage,
         expected: type[T],
     ) -> T:
-        payload = await self.bus.request(subject, encode_message(message, self.registry))
+        try:
+            payload = await self.bus.request(subject, encode_message(message, self.registry))
+        except STORE_TRANSPORT_ERRORS as exc:
+            raise StoreUnreachableError(str(exc)) from exc
         reply = decode_message(payload, self.registry)
         reply_type = type(reply).__struct_config__.tag
         if isinstance(reply, StoreError):

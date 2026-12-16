@@ -51,6 +51,7 @@ def trading_day(ts: datetime, schedule: WeeklySchedule) -> date | None:
     return None
 
 
+@cache
 def expected_minutes(trade_date: date, schedule: WeeklySchedule) -> tuple[MinuteRange, ...]:
     """Normal-session minutes in UTC; callers combine this with HolidayTable.day_kind for exceptions."""
     if trade_date.weekday() not in schedule.close_weekdays:

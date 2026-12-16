@@ -8,7 +8,8 @@
       "runs": [
         "project-skeleton"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "check"
     },
     {
       "id": "9b8ca2",
@@ -18,7 +19,8 @@
       "runs": [
         "project-skeleton"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "rule"
     },
     {
       "id": "cb9619",
@@ -38,7 +40,8 @@
       "runs": [
         "nt-bridge-addon"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "747818",
@@ -58,7 +61,8 @@
       "runs": [
         "bar-store-rules"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "00ec7d",
@@ -68,7 +72,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "abb9de",
@@ -77,6 +82,119 @@
       "count": 1,
       "runs": [
         "bar-store-write"
+      ],
+      "status": "rejected",
+      "form": null
+    },
+    {
+      "id": "902dcd",
+      "kind": "error",
+      "text": "review of history-backfill-kit passed without EVIDENCE; coordinator ran the checks itself, closed and committed instead of telling the user and asking",
+      "count": 1,
+      "runs": [
+        "none"
+      ],
+      "status": "promoted",
+      "form": "check"
+    },
+    {
+      "id": "9fac96",
+      "kind": "error",
+      "text": "report flags 'pass without EVIDENCE' on history-backfill-fixes review although review-report.md has 'EVIDENCE:' at line 2 followed by text and a code fence; parser likely misses this layout",
+      "count": 1,
+      "runs": [
+        "history-backfill-fixes"
+      ],
+      "status": "promoted",
+      "form": "check"
+    },
+    {
+      "id": "50eefc",
+      "kind": "suggest",
+      "text": "plan runs list several tasks per run, but a run allows one implement stage; task 004 needed its own run",
+      "count": 1,
+      "runs": [
+        "none"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "1e7420",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) stopped mid-task on provider ECONNRESET after 3 retries; no report written (run history-backfill-ac18-fixes)",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "70ada5",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) hit provider ECONNRESET a second time after a resend; run history-backfill-ac18-fixes, no report",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "2b7289",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) ECONNRESET a third time with a fresh 2% context, again right after reading bridge-addon.log lines; likely provider or content, not context size",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "20c3a2",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) ECONNRESET a fourth time at 4.9% context, right after reading BridgeHistory.cs; provider fails repeatedly on this task",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "e1f76e",
+      "kind": "error",
+      "text": "bugfix start reopens the standing session as followUpOf the previous dispatch and keeps its agent/model (hy4-flash) even after roles.implementer.model changed to deepseek-v4-pro; a model change cannot reach bugfix runs without touching bugfix-session.json",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "5201b0",
+      "kind": "error",
+      "text": "implementer ECONNRESET also on opencode-go/deepseek-v4.1-flash in a fresh session at 5% context; not model-specific; same pi client and provider path",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-retry5"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "6336cc",
+      "kind": "suggest",
+      "text": "cleanup covers only the run temp folder and new items in the system temp folder; nothing tracks files that workers or the coordinator leave inside the project (test logs like var/ac18*, probe scripts, one-off data, test evidence). Track every file a run creates outside its temp folder and list it at close with a delete prompt; the coordinator's own manual test runs should write to the run temp folder too",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "940cc5",
+      "kind": "error",
+      "text": "pi opencode-go/deepseek-v4.1-flash implementer ECONNRESET again on 2026-12-15 (fresh session, 11.8% context); same provider-path fault as 2026-12-14",
+      "count": 1,
+      "runs": [
+        "history-backfill-startup-crash2"
       ],
       "status": "open"
     }

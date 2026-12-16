@@ -5,7 +5,7 @@ import pyarrow as pa
 import pytest
 from bar_store.status_report.reader import MAX_REPLY_BYTES
 from contracts.bar_files import BARS_SCHEMA, TableName
-from contracts.bar_store import ContractKey, LastTs, StatusReport
+from contracts.bar_store import SCHEMA_VERSION, ContractKey, LastTs, StatusReport
 from domain.calendar import expected_minutes
 from support import (
     FIXED_NOW,
@@ -37,7 +37,7 @@ def test_one_contract_year_reads_are_bounded(service: ServiceBundle) -> None:
     build_elapsed = perf_counter() - began_total
 
     report_request = StatusReport(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=ContractKey(TEST_SYMBOL, EXPIRY),
         first_trade_date=f"{YEAR}-01-01",
         last_trade_date=f"{YEAR}-12-31",
@@ -51,7 +51,7 @@ def test_one_contract_year_reads_are_bounded(service: ServiceBundle) -> None:
     began_last = perf_counter()
     last_payload = service.bus.request(
         "bar_store.last_ts",
-        encode(LastTs(schema_version=1, contract=ContractKey(TEST_SYMBOL, EXPIRY))),
+        encode(LastTs(schema_version=SCHEMA_VERSION, contract=ContractKey(TEST_SYMBOL, EXPIRY))),
     )
     last_elapsed = perf_counter() - began_last
     last_ts = last_ts_result_from(last_payload)

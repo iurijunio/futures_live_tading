@@ -28,7 +28,7 @@ from bridge_client.errors import (
     ConnectionRejectedError,
     HistoryIncompleteError,
 )
-from bridge_client.events import BridgeErrorEvent, BridgeEvent
+from bridge_client.events import BridgeErrorEvent, BridgeEvent, SessionLostEvent
 from bridge_client.history import HistoryTracker
 from bridge_client.live import LiveFeed, Subscription
 from bridge_client.recovery import Recovery
@@ -41,6 +41,7 @@ class BridgeClient:
         self.config = config
         self.events: asyncio.Queue[BridgeEvent] = asyncio.Queue()
         self.reconnect_delays: list[float] = []
+        self.reconnects = 0
         self._connection: Connection | None = None
         self._reader_task: asyncio.Task[None] | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
@@ -155,6 +156,8 @@ class BridgeClient:
     async def _read_loop(self, connection: Connection) -> None:
         try:
             async for message in connection.messages():
+                if isinstance(message, Welcome):
+                    connection.established = True
                 self._handle_message(message)
         except (BridgeClientError, ValueError) as exc:
             self._emit_error(BridgeErrorCode.REQUEST_FAILED, str(exc))
@@ -171,6 +174,13 @@ class BridgeClient:
             await connection.close()
 
     async def _connection_lost(self, connection: Connection) -> None:
+        if self._running and self._connection is connection and connection.established:
+            self.events.put_nowait(
+                SessionLostEvent(
+                    self.reconnects,
+                    "session lost; the bridge closed it (it serves one client at a time)",
+                )
+            )
         if self._heartbeat_task is not None:
             self._heartbeat_task.cancel()
             self._heartbeat_task = None
@@ -194,6 +204,7 @@ class BridgeClient:
                     self._retry_delay = min(self._retry_delay * 2, self.config.reconnect_max_delay)
                     continue
                 self._retry_delay = self.config.reconnect_base_delay
+                self.reconnects += 1
                 await self._restore_subscriptions()
                 return
         finally:

@@ -7,7 +7,7 @@ from pathlib import Path
 SERVICE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_FILE = SERVICE_DIR / "bar_store.toml"
 DEFAULT_LOCK_TIMEOUT = 2.0
-DEFAULT_NATS_URL = "nats://localhost:4222"
+DEFAULT_STAGED_BATCH_TIMEOUT_SECONDS = 300.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,11 +17,12 @@ class StorageConfig:
     manifest_retries: int = 5
     manifest_retry_delay: float = 0.05
     lock_timeout: float = DEFAULT_LOCK_TIMEOUT
+    staged_batch_timeout_seconds: float = DEFAULT_STAGED_BATCH_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
 class BusConfig:
-    nats_url: str = DEFAULT_NATS_URL
+    nats_url: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,13 +44,26 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BarStoreConfig:
         manifest_retries=storage.get("manifest_retries", 5),
         manifest_retry_delay=storage.get("manifest_retry_delay", 0.05),
         lock_timeout=storage.get("lock_timeout", DEFAULT_LOCK_TIMEOUT),
+        staged_batch_timeout_seconds=_staged_batch_timeout(path, storage),
     )
     _validate(path, config)
-    bus = raw.get("bus", {})
-    url = bus.get("nats_url", DEFAULT_NATS_URL)
+    return BarStoreConfig(storage=config, bus=BusConfig(nats_url=_nats_url(path, raw.get("bus", {}))))
+
+
+def _nats_url(path: Path, bus: dict[str, object]) -> str:
+    if "nats_url" not in bus:
+        raise ValueError(f"{path}: bus.nats_url is required")
+    url = bus["nats_url"]
     if not isinstance(url, str) or not url.startswith("nats://"):
         raise ValueError(f"{path}: bus.nats_url must start with nats://")
-    return BarStoreConfig(storage=config, bus=BusConfig(nats_url=url))
+    return url
+
+
+def _staged_batch_timeout(path: Path, storage: dict[str, object]) -> float:
+    value = storage.get("staged_batch_timeout_seconds", DEFAULT_STAGED_BATCH_TIMEOUT_SECONDS)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError(f"{path}: storage.staged_batch_timeout_seconds must be positive")
+    return float(value)
 
 
 def _validate(path: Path, config: StorageConfig) -> None:
@@ -61,3 +75,5 @@ def _validate(path: Path, config: StorageConfig) -> None:
         raise ValueError(f"{path}: storage.manifest_retry_delay cannot be negative")
     if config.lock_timeout < 0:
         raise ValueError(f"{path}: storage.lock_timeout cannot be negative")
+    if config.staged_batch_timeout_seconds <= 0:
+        raise ValueError(f"{path}: storage.staged_batch_timeout_seconds must be positive")

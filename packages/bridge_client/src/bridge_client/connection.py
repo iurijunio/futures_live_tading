@@ -30,7 +30,11 @@ class Connection:
         self.config = config
         self.closed = asyncio.Event()
         self.last_heartbeat = monotonic()
-        self._decoder = FrameDecoder(config.registry)
+        self.established = False  # set once the bridge has sent Welcome on this connection
+        # History bars are validated by HistoryTracker.add_chunk, which fails only that request.
+        # Live bars are still validated in LiveFeed.on_bar, inside the read loop, so a bad live
+        # bar drops the session.
+        self._decoder = FrameDecoder(config.registry, validate_bars=False)
 
     async def send(self, message: BridgeMessage) -> None:
         self.writer.write(encode_frame(message, self.config.registry))

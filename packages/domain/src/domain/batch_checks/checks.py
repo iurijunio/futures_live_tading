@@ -1,7 +1,8 @@
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 
+from domain.bars import to_ns
 from domain.batch_checks.models import (
     NS_PER_MINUTE,
     Batch,
@@ -15,8 +16,6 @@ from domain.calendar import WeeklySchedule, expected_minutes
 from domain.expiry import Contract
 from domain.registry import Registry
 
-NS_PER_MICROSECOND = 1_000
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 HISTORY_SOURCE = "history"
 
 CHECK_FETCH_RECORD = "missing_fetch_record"
@@ -102,15 +101,14 @@ def check_duplicate_timestamps(bars: Sequence[BatchBar]) -> None:
 
 
 def check_contract_life(contract: Contract, bars: Sequence[BatchBar]) -> None:
-    first = _to_ns(contract.first_minute)
-    last = _to_ns(contract.last_minute)
+    """A contract's bars may start on any day; they must not come after its expiry."""
+    last = to_ns(contract.last_minute)
     for bar in bars:
-        if bar.ts < first or bar.ts > last:
+        if bar.ts > last:
             raise BatchRejectError(
                 RejectCode.OUTSIDE_CONTRACT_LIFE,
                 CHECK_CONTRACT_LIFE,
-                f"bar {bar.ts} is outside {_contract_name(contract)} life: "
-                f"first {contract.first_minute.isoformat()}, "
+                f"bar {bar.ts} is after {_contract_name(contract)} expiry: "
                 f"last {contract.last_minute.isoformat()}",
                 bar.ts,
             )
@@ -166,10 +164,6 @@ def changed_bar_count(bars: Sequence[BatchBar], stored: Mapping[int, StoredBar])
 
 def _contract_name(contract: Contract) -> str:
     return f"{contract.symbol} {contract.expiry}"
-
-
-def _to_ns(value: datetime) -> int:
-    return (value - EPOCH) // timedelta(microseconds=1) * NS_PER_MICROSECOND
 
 
 def _values(bar: StoredBar) -> tuple[int, int, int, int, int]:

@@ -181,14 +181,6 @@ def _minute_calendar_cases(base: MinuteFixture, contract: Contract) -> RawMinute
     return (
         ("bar", replace(base, stored=(minute_range,)), MinuteStatus.BAR),
         (
-            "not_listed",
-            replace(
-                base,
-                contract=replace(contract, first_minute=NORMAL_MINUTE + MINUTE),
-            ),
-            MinuteStatus.NOT_LISTED,
-        ),
-        (
             "expired",
             replace(
                 base,
@@ -267,14 +259,8 @@ def _day_life_cases(
     holidays: HolidayTable,
     session: MinuteRange,
 ) -> RawDayCases:
-    before = replace(contract, first_minute=session.end)
     after = replace(contract, last_minute=session.start - MINUTE)
     return (
-        (
-            "not_listed",
-            day_fixture(DaySpec(before, NORMAL_DAY, session.end), schedule, holidays),
-            DayStatus.NOT_LISTED,
-        ),
         (
             "expired",
             day_fixture(DaySpec(after, NORMAL_DAY, session.end), schedule, holidays),

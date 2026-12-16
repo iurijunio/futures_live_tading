@@ -1,4 +1,11 @@
 from contracts.bar_store import StoreErrorCode
+from nats.errors import Error as NatsError
+
+STORE_TRANSPORT_ERRORS = (NatsError, OSError)
+
+
+class StoreUnreachableError(RuntimeError):
+    """The store could not be reached over NATS; the transport failure is its `__cause__`."""
 
 
 class StoreReplyError(Exception):

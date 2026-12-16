@@ -4,10 +4,11 @@ from datetime import UTC, datetime
 import msgspec
 import pytest
 from bar_store.config import StorageConfig
-from contracts.bar_store import StoreErrorCode, WriteBars
+from contracts.bar_store import StoreErrorCode, WriteBars, WriteResult
 from support import (
     ServiceBundle,
     bar,
+    decode,
     encode,
     error_from,
     session_bars,
@@ -52,7 +53,7 @@ def _cases() -> tuple[tuple[str, StoreErrorCode, str, CaseFactory], ...]:
         return write_message([bar(_valid_bar(service).ts + 1)])
 
     def outside(service: ServiceBundle) -> WriteBars:
-        return write_message([bar(to_ns(datetime(2026, 3, 1, tzinfo=UTC)))])
+        return write_message([bar(to_ns(datetime(2026, 4, 20, 15, tzinfo=UTC)))])
 
     def unknown(service: ServiceBundle) -> WriteBars:
         return write_message([_valid_bar(service)], symbol="NOPE")
@@ -97,4 +98,13 @@ def test_bar_outside_contract_life_names_the_contract_bounds(service: ServiceBun
     error = error_from(service.bus.request("bar_store.write", encode(write_message([late]))))
 
     assert error.code is StoreErrorCode.OUTSIDE_CONTRACT_LIFE
-    assert "first" in error.detail and "last" in error.detail
+    assert "expiry" in error.detail and "last" in error.detail
+
+
+def test_bars_months_before_the_expiry_month_are_accepted(service: ServiceBundle) -> None:
+    early = bar(to_ns(datetime(2026, 1, 5, 15, tzinfo=UTC)))
+
+    reply = decode(service.bus.request("bar_store.write", encode(write_message([early]))))
+
+    assert isinstance(reply, WriteResult)
+    assert reply.inserted == 1

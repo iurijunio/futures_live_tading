@@ -10,7 +10,8 @@
   "version": 2,
   "roles": {
     "coordinator": {
-      "agent": "claude"
+      "agent": "claude",
+      "model": "opus"
     },
     "implementer": {
       "agent": "pi",

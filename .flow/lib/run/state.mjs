@@ -13,6 +13,7 @@ export function readState(root, id) {
   if (worktree && (typeof worktree.path !== "string" || typeof worktree.selector !== "string")) {
     throw new Error(`corrupted worktree in state of run ${id}`);
   }
+  if (state.branch !== undefined && typeof state.branch !== "string") throw new Error(`corrupted branch in state of run ${id}`);
   return state;
 }
 
@@ -25,5 +26,11 @@ export function recordStage(state, { stage, started, dispatchId }) {
 }
 
 export const withWorktree = (state, { path, selector }) => ({ ...state, worktree: { path, selector } });
+
+/** The branch the project folder was on when a run without worktree began. */
+export const withBranch = (state, branch) => ({ ...state, branch });
+
+/** Every worker tab of the run was released. */
+export const withReleased = (state) => ({ ...state, releasedAt: Date.now() });
 
 export const withClosed = (state) => (state.closedAt ? state : { ...state, closedAt: Date.now() });

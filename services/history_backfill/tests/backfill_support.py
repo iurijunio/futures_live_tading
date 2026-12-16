@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from bridge_client import ClientConfig
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     ContractKey,
     FetchRecord,
     FlagCounts,
@@ -21,38 +22,45 @@ from contracts.bar_store import (
     decode_message,
     encode_message,
 )
-from contracts.bars import BAR_HISTORY, SCHEMA_VERSION, BarMessage
+from contracts.bars import BAR_HISTORY, BarMessage
+from contracts.bars import SCHEMA_VERSION as BAR_SCHEMA_VERSION
 from contracts.reference import ReferenceData, load_reference
 from contracts.subjects import BAR_STORE_MARK_FINAL, BAR_STORE_STATUS, BAR_STORE_WRITE
 from domain.bar_status import DayKind, DayStatus
+from domain.bars import NS_PER_MINUTE, to_ns
+from domain.calendar import expected_minutes
 from domain.registry import Registry
+from history_backfill.windows import ContractWindow
 
 ROOT = Path(__file__).resolve().parents[3]
 MARKET = ROOT / "config" / "market"
-EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-NS_PER_MINUTE = 60_000_000_000
-MINUTE = timedelta(minutes=1)
 TEST_SYMBOL = "ZZZZ"
 TEST_EXPIRY = "2026-04"
+TEST_DAY = date(2026, 4, 1)
 START_NS = 1_775_577_600_000_000_000
 FIXED_NS = 1_775_616_000_000_000_000
 
 
-def to_ns(value: datetime) -> int:
-    return (value - EPOCH) // timedelta(microseconds=1) * 1_000
+def session_bounds(
+    reference: ReferenceData, day: date = TEST_DAY, symbol: str = TEST_SYMBOL
+) -> tuple[int, int]:
+    schedule = reference.calendar_groups[reference.registry.get(symbol).calendar_group]
+    session = expected_minutes(day, schedule)
+    return to_ns(session[0].start), to_ns(session[-1].end)
 
 
-def make_market(path: Path) -> Path:
+def make_market(path: Path, *, months: tuple[int, ...] = (4,)) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     (path / "holidays").mkdir(exist_ok=True)
     shutil.copy2(MARKET / "calendar_groups.toml", path / "calendar_groups.toml")
     for source in (MARKET / "holidays").glob("*.toml"):
         shutil.copy2(source, path / "holidays" / source.name)
-    (path / "instruments.toml").write_text(_instruments(), encoding="utf-8")
+    (path / "instruments.toml").write_text(_instruments(months), encoding="utf-8")
     return path
 
 
-def _instruments() -> str:
+def _instruments(months: tuple[int, ...]) -> str:
+    listed = ", ".join(str(month) for month in months)
     return f"""schema_version = 1
 
 [[instruments]]
@@ -60,7 +68,7 @@ symbol = "{TEST_SYMBOL}"
 tick_size = "0.25"
 point_value = "2"
 calendar_group = "equity_index"
-listed_months = [4]
+listed_months = [{listed}]
 expiry_rule = "third_friday"
 expiry_time = "09:30"
 expiry_time_checked = true
@@ -96,7 +104,7 @@ def client_config(market_dir: Path, port: int, **overrides: object) -> ClientCon
 def bar(ts: int, **overrides: Any) -> BarMessage:
     price = int(overrides.pop("price", 1_000_000))
     values: dict[str, Any] = {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": BAR_SCHEMA_VERSION,
         "symbol": TEST_SYMBOL,
         "expiry": TEST_EXPIRY,
         "ts": ts,
@@ -132,7 +140,7 @@ def contract_key() -> ContractKey:
 
 def write_message(bars: Sequence[BarMessage], **overrides: Any) -> WriteBars:
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "contract": contract_key(),
         "fetch_record": fetch_record(START_NS, START_NS + len(bars) * NS_PER_MINUTE),
         "force": False,
@@ -144,7 +152,7 @@ def write_message(bars: Sequence[BarMessage], **overrides: Any) -> WriteBars:
 
 def write_result(**overrides: Any) -> WriteResult:
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "inserted": 1,
         "corrected": 0,
         "unchanged": 0,
@@ -159,7 +167,7 @@ def write_result(**overrides: Any) -> WriteResult:
 
 def final_message(day: date, **overrides: Any) -> MarkFinal:
     values: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "contract": contract_key(),
         "trade_date": day.isoformat(),
         "fetch_record": fetch_record(START_NS, START_NS + NS_PER_MINUTE),
@@ -183,7 +191,7 @@ def status_day(day: date, status: DayStatus, **overrides: Any) -> StatusDay:
 
 def report_message(first: date, last: date) -> StatusReport:
     return StatusReport(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=contract_key(),
         first_trade_date=first.isoformat(),
         last_trade_date=last.isoformat(),
@@ -192,7 +200,7 @@ def report_message(first: date, last: date) -> StatusReport:
 
 
 def status_result(days: Sequence[StatusDay]) -> StatusReportResult:
-    return StatusReportResult(schema_version=1, days=list(days))
+    return StatusReportResult(schema_version=SCHEMA_VERSION, days=list(days))
 
 
 class FakeBus:
@@ -223,3 +231,7 @@ def decode_requests(bus: FakeBus, registry: Registry) -> list[object]:
         for subject, payload in bus.requests
         if subject in (BAR_STORE_WRITE, BAR_STORE_MARK_FINAL, BAR_STORE_STATUS)
     ]
+
+
+def windows_for(reference: ReferenceData) -> ContractWindow:
+    return ContractWindow(reference)

@@ -10,6 +10,7 @@ dependencies = [
     "filelock==4.5.0",
     "nats-py==2.12.0",
     "pyarrow==21.0.0",
+    "service_kit==0.1.0",
 ]
 
 [build-system]

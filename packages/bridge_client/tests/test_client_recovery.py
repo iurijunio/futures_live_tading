@@ -8,6 +8,7 @@ from bridge_client import (
     FakeConfig,
     GapEvent,
     HistoryBehavior,
+    SessionLostEvent,
 )
 from bridge_client.connection import Connection
 from contracts.bridge import BridgeErrorCode, BridgeMessage, HistoryRequest
@@ -223,7 +224,9 @@ def test_live_only_drop_fetches_bars_from_the_subscription_time() -> None:
 
             await bridge.connections[-1].close()
             await wait_until(lambda: bridge.history_requests.qsize() >= 1)
-            events = await next_events(client, 2)
+            events = [
+                event for event in await next_events(client, 3) if not isinstance(event, SessionLostEvent)
+            ]
             assert [event.bar.ts for event in events if isinstance(event, BarEvent)] == [
                 START_NS + 3 * MINUTE_NS,
                 START_NS + 4 * MINUTE_NS,

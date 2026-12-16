@@ -71,8 +71,10 @@ Run 4
 - `services/bar_store/tests/benchmark/` - one year of one contract written in daily batches.
 
 ## Contracts
-Owner: `packages/contracts`. Every message has `schema_version` (1).
-- Subjects: `bar_store.write`, `bar_store.mark_final`, `bar_store.last_ts`, `bar_store.status`.
+Owner: `packages/contracts`. Every message has `schema_version`; a change to a message bumps it
+(current version 2 after `CommitBatch` gained its staged day keys).
+- Subjects: `bar_store.write`, `bar_store.mark_final`, `bar_store.batch`, `bar_store.last_ts`,
+  `bar_store.status`.
 - A batch is one message: one contract, at most 3,000 bars (under the NATS 1 MB default). The caller
   splits longer ranges, usually one trading day per batch. Callers wait up to 30 s for the reply.
 - `WriteBars`: contract (symbol, expiry), fetch record (caller, requested start and end, connection
@@ -80,6 +82,13 @@ Owner: `packages/contracts`. Every message has `schema_version` (1).
 - `WriteResult`: inserted, corrected, unchanged, counts per flag, `calendar_mismatch` list (bar `ts`,
   calendar file and row key), forced, generation.
 - `MarkFinal`: contract, trade date, fetch record. Reply: the day's new status.
+- `StageBars` / `CommitBatch` on `bar_store.batch`: stages a day's bars for one batch id and commits
+  all staged days plus the final marks in one generation, returning one `BatchDayResult` per day;
+  a rejected day does not reject the others. `CommitBatch` carries `staged` (the staged day keys) and
+  `marks`; an empty staged list commits final marks alone, and a staged list the store cannot match
+  rejects the whole batch with `unknown_batch` without storing or marking anything. Staging the same
+  batch/contract/day again replaces that day, a retried commit returns the committed result, and an
+  expired batch answers `unknown_batch`. Replies are `StageBarsResult` and `CommitBatchResult`.
 - `LastTs` request: contract. Reply: `ts` or null.
 - `StatusReport` request: contract, first and last trade date, `as_of`. Reply per day: status, kind,
   reason, calendar row when one applies, and minute ranges per minute status.
@@ -88,13 +97,15 @@ Owner: `packages/contracts`. Every message has `schema_version` (1).
   next day (coordinator decision 2026-12-11, no format change).
 - Error reply: code and detail. Codes: `live_bar`, `missing_fetch_record`, `wrong_contract`,
   `batch_too_large`, `invalid_bar`, `outside_contract_life`, `final_day_guard`,
-  `final_before_close`, `unknown_contract`, `storage_failure`.
+  `final_before_close`, `unknown_contract`, `unknown_batch`, `storage_failure`.
 - Bar file columns: `symbol`, `expiry`, `trade_date` (date), `ts` (UTC, ns), `open`, `high`, `low`,
   `close`, `volume` (int64), `flags` (list of strings), `written_at`. Hive folders add `symbol` and
   `year`; readers use `hive_partitioning` and `union_by_name`.
 - Manifest: JSON with storage version, generation number, and the files of each table.
-- Each generation rewrites whole symbol-year files under new names, so the file count stays one per
-  symbol-year per kept generation and no compaction is needed.
+- Storage version 2 writes one bars file per symbol-year and groups each small table by contract
+  (`fetch_records/<symbol>/<expiry>/...`). A commit rewrites only the touched bar groups and
+  contract groups; untouched files keep their paths. A version 1 store (one bar file per day, flat
+  small tables) migrates to version 2 at startup, compacting its bar files.
 - Retention: the files of the last 3 generations are kept. Older files are deleted at each commit;
   a delete that fails (a Windows reader holds the file) is retried at the next commit and at start.
   Readers read the manifest per query and never cache a file list.

@@ -18,7 +18,8 @@
       "runs": [
         "skeleton-minors"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "8df9f8",
@@ -98,7 +99,8 @@
       "runs": [
         "bar-store-reference"
       ],
-      "status": "open"
+      "status": "promoted",
+      "form": "none"
     },
     {
       "id": "fdf3d8",
@@ -188,7 +190,8 @@
       "runs": [
         "bar-store-write"
       ],
-      "status": "open"
+      "status": "rejected",
+      "form": null
     },
     {
       "id": "a49af9",
@@ -217,6 +220,186 @@
       "count": 1,
       "runs": [
         "history-backfill-r1"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "0fac2f",
+      "kind": "suggest",
+      "text": "The done-when of this task is a manual `rg` for `def log_event`, `^NS_PER_MINUTE =` and `^class MessageHeader`; turn it into a check so a future copy fails CI: a `pytest` case under `packages/service_kit/tests` (or a step in `.github/workflows/ci.yml` using `rg -c` over `packages/*/src services/*/src` asserting one hit per pattern) added to `checks` in `.flow/config.json`.",
+      "count": 1,
+      "runs": [
+        "history-backfill-kit"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "6cf358",
+      "kind": "suggest",
+      "text": "The one-definition invariant only runs when `packages/service_kit` tests are selected, so `uv run pytest services/<name>` or `uv run pytest packages/contracts` never checks it; add `uv run pytest packages/service_kit/tests/test_one_definition.py` to `checks` in `.flow/config.json` so the repo-wide rule is enforced on every run.",
+      "count": 1,
+      "runs": [
+        "history-backfill-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "132420",
+      "kind": "suggest",
+      "text": "Add a check (e.g. in packages/service_kit/tests/) that fails when a service uses an `AlertKind` value as a plain `log_event` name without publishing that alert; it would have caught the `day_not_final` reuse above and keeps log lines and the alert contract from drifting apart.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run2"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "198b8b",
+      "kind": "suggest",
+      "text": "Add `NS_PER_MICROSECOND =` and `def to_ns` patterns to packages/service_kit/tests/test_one_definition.py (the implementer already recorded this), so the remaining copies in packages/domain/tests/bar_quality/*.py, packages/domain/tests/batch_checks/*.py and services/bar_store/tests/support.py are caught by a test instead of by review.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "c1cd11",
+      "kind": "suggest",
+      "text": "The bash shell has no `uv` on PATH (AGENTS.md only gives the Windows path), so every worker has to rediscover `%APPDATA%/Python/Python313/Scripts/uv.exe`; make `.flow/lib/cli.mjs check` resolve `uv` (or fail with a clear hint) so implementer and reviewer run the same commands.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run4-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8e6445",
+      "kind": "suggest",
+      "text": "AC18 runbook, from the repo root: terminal 1 `uv sync` then `nats-server -c infra/nats/nats.conf`; terminal 2 `NT_BRIDGE_TOKEN=<token> uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it connected in the live-bar wait; terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `NT_BRIDGE_TOKEN=<token> uv run python -m history_backfill.main` started while terminal 2 is still connected. After the service logs `day_final`, print the closed-day statuses and copy the evidence:",
+      "count": 1,
+      "runs": [
+        "history-backfill-run5"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "5d4c00",
+      "kind": "suggest",
+      "text": "AC18 runbook from the repo root in PowerShell (no heredoc): `$env:NT_BRIDGE_TOKEN = \"<token>\"` in every terminal; terminal 1 `nats-server -c infra/nats/nats.conf`; terminal 2 `uv run python scripts/check_bridge.py --symbol MNQ --live-seconds 900` and leave it connected in the live-bar wait; terminal 3 `uv run --package bar_store python -m bar_store.main`; terminal 4 `uv run python -m history_backfill.main` (start it while terminal 2 is still connected); after the service logs `day_final` with `final` or `final_with_gaps` for a closed MNQ day, run `uv run python scripts/backfill_status.py --symbol MNQ --expiry <expiry> --from <first> --to <last>` and copy its `YYYY-MM-DD <status>` lines, the `day_final` JSON lines and the `PASS ...` lines from terminal 2 into `docs/features/005-history-backfill/evidence.md`, noting that terminal 2 stayed connected during the fetch.",
+      "count": 1,
+      "runs": [
+        "history-backfill-run5-fixes"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "276a7f",
+      "kind": "suggest",
+      "text": "Document in the AC18 runbook (and in scripts/check_bridge.py output) that the AddOn serves one client: never run check_bridge while a service is connected.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "98a476",
+      "kind": "suggest",
+      "text": "Log in the bridge client when an established session is closed by the peer (with reconnect count), so a session takeover is visible in the service log.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "d3588c",
+      "kind": "suggest",
+      "text": "Add the missing `.flow/skills/architecture-review.md` or drop it from the reviewer task template.",
+      "count": 1,
+      "runs": [
+        "history-backfill-ac18-claude"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "32d1d2",
+      "kind": "suggest",
+      "text": "Add a `DailyRuns.execute` test with an unknown contract as a regression guard.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "12921f",
+      "kind": "suggest",
+      "text": "The task points to `.flow/skills/architecture-review.md`, which does not exist (the review was done without it); fix the reference in the reviewer's task template or add the skill.",
+      "count": 1,
+      "runs": [
+        "history-backfill-load-stop"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "f7dd0e",
+      "kind": "suggest",
+      "text": "The reviewer brief says skills are in `.flow/skills/<name>.md`, but `architecture-review` exists only in `.pi/skills/architecture-review/SKILL.md`; have the installer put it where the brief points.",
+      "count": 1,
+      "runs": [
+        "history-backfill-contract-life"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "4ea620",
+      "kind": "suggest",
+      "text": "Add a load test that asserts the number of bridge requests per contract, so cost regressions fail in CI.",
+      "count": 1,
+      "runs": [
+        "history-backfill-contract-life"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "a87624",
+      "kind": "suggest",
+      "text": "A reviewer hook that blocks any command denies cleanup of the run's own temp folder and throwaway mutation checks; allow writes under `<temp>/flow-<run>` explicitly.",
+      "count": 1,
+      "runs": [
+        "history-backfill-simplify"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "8cef9e",
+      "kind": "suggest",
+      "text": "Add a batch_write test that re-sends the same StageBars for one (batch_id, day) and asserts the day is stored exactly once (pytest), to lock the idempotency the stage/commit protocol promises.",
+      "count": 1,
+      "runs": [
+        "history-backfill-real-run"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "c51fb3",
+      "kind": "suggest",
+      "text": "Add a test for a disk error raised during `store.commit` itself (monkeypatch `BarStore.commit` or `write_generation` to raise `StorageError`), then issue a second commit in the same writer and assert the failed batch flushes its bars and marks together, never a mark without its bars. `test_batch_crash_before_manifest_leaves_nothing_and_restart_takes_it_again` covers the crash-before-manifest path via `crash_hook`, but not the surviving-writer case where `self.state` stays dirty after `commit_state()` fails and `_staged` was already popped.",
+      "count": 1,
+      "runs": [
+        "history-backfill-empty-month"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "046e6f",
+      "kind": "suggest",
+      "text": "Extract the staged-days-match rule into a shared pure predicate in `packages/contracts` (e.g. `contracts.bar_store.staged_match`) and use it in `BatchRunner.commit_batch`, `services/history_backfill/tests/daily_support.py` and `services/history_backfill/tests/load_support.py`. The three copies today (real store plus two fakes) are exactly the drift that hid this bug from the unit tests.",
+      "count": 1,
+      "runs": [
+        "history-backfill-empty-month"
       ],
       "status": "open"
     }

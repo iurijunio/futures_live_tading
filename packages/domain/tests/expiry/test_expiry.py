@@ -58,7 +58,7 @@ def test_third_friday_contract_has_session_minutes(
     contract = generate_contracts(instrument, calendar, 2026, 2026)[0]
 
     assert contract.expiry == "2026-09"
-    assert contract.first_minute == datetime(2026, 8, 31, 22, tzinfo=UTC)
+    assert contract.active_from == datetime(2025, 9, 19, 13, 29, tzinfo=UTC)
     assert contract.last_minute == datetime(2026, 9, 18, 13, 29, tzinfo=UTC)
 
 
@@ -70,7 +70,7 @@ def test_third_last_business_day_skips_a_closed_holiday(
     assert expiry_date("third_last_business_day", 2026, 11, calendar) == date(2026, 11, 25)
     contract = generate_contracts(instrument, calendar, 2026, 2026)[0]
 
-    assert contract.first_minute == datetime(2026, 11, 1, 23, tzinfo=UTC)
+    assert contract.active_from == datetime(2025, 11, 26, 21, 59, tzinfo=UTC)
     assert contract.last_minute == datetime(2026, 11, 25, 21, 59, tzinfo=UTC)
 
 

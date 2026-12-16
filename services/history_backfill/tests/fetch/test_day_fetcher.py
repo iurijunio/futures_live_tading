@@ -6,7 +6,13 @@ from typing import cast
 
 import pytest
 from backfill_support import FIXED_NS, NS_PER_MINUTE, START_NS, TEST_EXPIRY, TEST_SYMBOL, bar, client_config
-from bridge_client import BridgeClient, BridgeClientError, FakeBridge, FakeConfig, HistoryBehavior
+from bridge_client import (
+    BridgeClient,
+    BridgeClientError,
+    FakeBridge,
+    FakeConfig,
+    HistoryBehavior,
+)
 from bridge_client.events import BridgeErrorEvent
 from contracts.bridge import BridgeErrorCode
 from contracts.reference import load_reference
@@ -204,5 +210,21 @@ def test_disconnect_before_a_reply_is_reported(market_dir: Path) -> None:
         assert not result.outcome.connected_before
         assert result.outcome.connected_after
         assert result.outcome.tries == 1
+
+    asyncio.run(scenario())
+
+
+def test_unknown_contract_is_a_final_answer_without_retry(market_dir: Path) -> None:
+    async def scenario() -> None:
+        config = FakeConfig(known_from="2027-01")  # TEST_EXPIRY is older, so the bridge does not know it
+        result, bridge, waits = await run_fetch(market_dir, config)
+
+        assert result.bars == ()
+        assert result.outcome.complete
+        assert result.outcome.connected
+        assert result.outcome.unknown_contract
+        assert result.outcome.tries == 1
+        assert waits == []
+        assert bridge.history_requests.qsize() == 1
 
     asyncio.run(scenario())

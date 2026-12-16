@@ -1,8 +1,7 @@
 // Mechanical part of the code standard. The reviewer reads only what a machine cannot judge.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runLine, tail } from "../proc.mjs";
-import { isSpecFile, runDirRelative } from "../run/paths.mjs";
 import { changedFiles } from "./changed-files.mjs";
 import { STATIC_OK, isCode, isHarnessFile } from "./file-kinds.mjs";
 import { manualFileProblems } from "./manual-files.mjs";
@@ -37,13 +36,6 @@ export function runChecks(root, { limits, checks }) {
     if (!result.ok) problems.push(`\`${line}\` failed:\n${tail(result.output, 6)}`);
   }
   return problems;
-}
-
-/** Personal data in the run's own tasks and reports (they are committed; the specs are not). */
-export function runFileExposure(root, id) {
-  const dir = runDirRelative(id);
-  const files = readdirSync(join(root, dir)).filter((name) => name.endsWith(".md") && !isSpecFile(name)).map((name) => `${dir}/${name}`);
-  return personalDataProblems(root, files);
 }
 
 /** The warnings as printed under the result of `check`: the first 20, then a count. */

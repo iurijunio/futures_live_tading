@@ -1,15 +1,17 @@
-// Begins a run. A feature gets its own branch in the project folder; with `worktree`, a separate
-// worktree and board column instead. A bugfix stays on the current branch.
+// Begins a run, in the project folder on its current branch. With `worktree`, a feature gets a separate
+// worktree, branch and board column instead.
 import { rmSync } from "node:fs";
 import { run } from "../proc.mjs";
 import { closeRun } from "./close.mjs";
 import { COLUMN, setColumn } from "./board.mjs";
 import { writeCurrentRun } from "./current-run.mjs";
-import { createFeatureWorktree, featureBranch, harnessAdvice, missingHarness, removeFeatureWorktree, startFeatureBranch } from "./feature-worktree.mjs";
+import { createFeatureWorktree, harnessAdvice, missingHarness, removeFeatureWorktree } from "./feature-worktree.mjs";
 import { createRun } from "./new-run.mjs";
+import { BASE_BRANCH_CANDIDATES } from "./branches.mjs";
+import { pruneRuns } from "./prune.mjs";
 import { DOCS_DIR } from "../docs/layout.mjs";
 import { runDir, runTempDir } from "./paths.mjs";
-import { readState, withWorktree, writeState } from "./state.mjs";
+import { readState, withBranch, withWorktree, writeState } from "./state.mjs";
 
 function attachWorktree(root, id, worktree, config) {
   const missing = missingHarness(worktree.path, config);
@@ -32,12 +34,21 @@ function abandon(root, id, worktree, error) {
   throw new Error([error.message, leftover].filter(Boolean).join("\n"));
 }
 
-function beginOnBranch(root, id) {
+/** The harness never creates or switches branches here: it records and shows the one in use. */
+function beginInFolder(root, id, kind) {
+  const branch = run("git", ["branch", "--show-current"], { cwd: root }).stdout?.trim() ?? "";
+  if (branch) writeState(root, id, withBranch(readState(root, id), branch));
+  const where = branch ? `on branch ${branch}` : "no git branch";
+  const advice = BASE_BRANCH_CANDIDATES.includes(branch) ? `warning: the project folder is on ${branch}; suggest a feature branch to the user before starting` : "";
+  return [`run ${id} (${kind}) created in the project folder, ${where}; temp: ${runTempDir(id)}`, advice].filter(Boolean).join("\n");
+}
+
+/** An optional step: a failure is shown, not thrown. */
+function pruned(root, id) {
   try {
-    const from = startFeatureBranch(root, id);
-    return `run ${id} (feature) created; branch: ${featureBranch(id)} (from ${from}) in the project folder; temp: ${runTempDir(id)}`;
+    return pruneRuns(root, id);
   } catch (error) {
-    return abandon(root, id, null, error);
+    return `old runs not removed: ${error.code ?? "unknown error"}`;
   }
 }
 
@@ -53,11 +64,11 @@ function beginInWorktree(root, id, config) {
   }
 }
 
-/** Returns a one-line description. A failed branch or worktree leaves no active run behind. */
+/** Returns a one-line description. A failed worktree leaves no active run behind. */
 export function beginRun(root, id, kind, config, { worktree = false } = {}) {
   if (worktree && kind === "bugfix") throw new Error("a bugfix runs in the project folder; --worktree is for features");
   if (worktree && uncommittedDocs(root)) throw new Error("docs/ has uncommitted changes; commit the spec, plan and tasks first (the worktree starts from the last local commit)");
   const effective = createRun(root, id, kind);
-  if (effective !== "feature") return `run ${id} (bugfix) created; temp: ${runTempDir(id)}`;
-  return worktree ? beginInWorktree(root, id, config) : beginOnBranch(root, id);
+  const line = worktree ? beginInWorktree(root, id, config) : beginInFolder(root, id, effective);
+  return [line, pruned(root, id)].filter(Boolean).join("\n");
 }

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 from contracts.bars import BarMessage, validate_bar
 from contracts.bridge import BridgeErrorCode, HistoryChunk, HistoryEnd
+from contracts.errors import InvalidBarError, UnknownSchemaVersionError
 from domain.registry import Registry
 
 from bridge_client.errors import (
@@ -47,8 +48,13 @@ class HistoryTracker:
         pending = self._pending.get(chunk.request_id)
         if pending is None:
             return HistoryIncompleteError(chunk.request_id, "chunk for an unknown request")
-        for bar in chunk.bars:
-            validate_bar(bar, self.registry)
+        try:
+            for bar in chunk.bars:
+                validate_bar(bar, self.registry)
+        except (InvalidBarError, UnknownSchemaVersionError) as exc:
+            error = HistoryIncompleteError(chunk.request_id, f"invalid bar: {exc}")
+            self._complete_error(chunk.request_id, error)
+            return error
         pending.bars.extend(chunk.bars)
         pending.chunks += 1
         return None

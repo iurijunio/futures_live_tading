@@ -8,7 +8,7 @@ const git = (cwd, ...args) => {
   const result = run("git", args, { cwd });
   return result.ok ? result.stdout : null;
 };
-const BASE_BRANCH_CANDIDATES = ["main", "master"];
+export const BASE_BRANCH_CANDIDATES = ["main", "master"];
 // In the project folder the run's own files under .flow are expected to be uncommitted.
 const WITHOUT_RUN_FILES = ["--", ".", `:(exclude)${FLOW_DIR}`];
 const lines = (text) => (text ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -71,7 +71,7 @@ function nextStep({ name, path, checkedOut, merged, ahead, dirty }, base) {
   const remove = path ? removeWorktreeCommand(worktreeSelector(path)) : `git branch -d ${name}`;
   const leave = checkedOut ? `git switch ${base}, ` : "";
   if (dirty) return `uncommitted changes in ${path ?? "the project folder"}; commit or discard them before merging`;
-  if (merged) return `already in ${base}; remove with: ${leave}${remove}`;
+  if (merged) return `already in ${base}; only when the feature is finished, remove with: ${leave}${remove}`;
   return `${ahead} commit(s) ahead of ${base}; ${checkedOut ? leave : `from ${base}: `}git merge --no-ff ${name}, then ${remove}`;
 }
 

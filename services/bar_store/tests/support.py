@@ -14,6 +14,7 @@ from bar_store.bus import BusHandlers
 from bar_store.storage import BarStore
 from contracts.bar_files import TABLE_SCHEMAS, TableName, current_files
 from contracts.bar_store import (
+    SCHEMA_VERSION,
     ContractKey,
     FetchRecord,
     LastTsResult,
@@ -28,6 +29,7 @@ from contracts.bar_store import (
 from contracts.bars import BarMessage
 from contracts.reference import load_reference
 from contracts.subjects import (
+    BAR_STORE_BATCH,
     BAR_STORE_LAST_TS,
     BAR_STORE_MARK_FINAL,
     BAR_STORE_STATUS,
@@ -69,6 +71,8 @@ class FakeBus:
             return self.handlers.write(payload)
         if subject == BAR_STORE_MARK_FINAL:
             return self.handlers.mark_final(payload)
+        if subject == BAR_STORE_BATCH:
+            return self.handlers.batch(payload)
         if subject == BAR_STORE_LAST_TS:
             return self.handlers.last_ts(payload)
         if subject == BAR_STORE_STATUS:
@@ -171,7 +175,7 @@ def write_message(
     first = values[0].ts if values else 0
     last = values[-1].ts + int(MINUTE.total_seconds() * 1_000_000_000) if values else 0
     return WriteBars(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=ContractKey(symbol, expiry),
         fetch_record=record or fetch(first, last),
         force=force,
@@ -187,7 +191,7 @@ def final_message(day: date, **overrides: Any) -> MarkFinal:
     expiry = str(overrides.pop("expiry", TEST_EXPIRY))
     midnight = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
     return MarkFinal(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=ContractKey(symbol, expiry),
         trade_date=day.isoformat(),
         fetch_record=fetch(

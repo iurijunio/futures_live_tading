@@ -16,7 +16,7 @@ from support import (
 )
 
 DAY = datetime(2026, 4, 8, tzinfo=UTC).date()
-HOLIDAY = datetime(2026, 4, 3, 15, tzinfo=UTC)
+HOLIDAY = datetime(2025, 12, 25, 15, tzinfo=UTC)
 PRICE = 1_000_000
 ZERO_BARS = 2
 SUSPECT_BARS = 1

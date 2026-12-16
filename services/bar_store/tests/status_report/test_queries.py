@@ -6,7 +6,7 @@ from typing import Any
 
 from bar_store.status_report.reader import MAX_REPLY_BYTES
 from contracts.bar_files import TableName
-from contracts.bar_store import ContractKey, LastTs, StatusReport
+from contracts.bar_store import SCHEMA_VERSION, ContractKey, LastTs, StatusReport
 from contracts.subjects import BAR_STORE_WRITE
 from domain.bar_status import DayKind, DayStatus, MinuteStatus
 from support import (
@@ -67,7 +67,7 @@ def test_report_covers_data_day_statuses_and_kinds(
     _assert_statuses(days)
 
     assert {item.kind for item in report.days} == {DayKind.NORMAL, DayKind.IRREGULAR}
-    assert days["2026-04-03"].reason == "holiday_closed"
+    assert days["2026-04-03"].reason == "early_close"
     assert days["2026-04-03"].calendar_row is not None
     assert days["2026-04-03"].calendar_row.row_key == "2026-04-03"
     assert DayStatus.IN_PROGRESS not in statuses
@@ -235,9 +235,9 @@ def _assert_statuses(days: dict[str, Any]) -> None:
             date(2026, 4, 20),
         )
     ] == [
-        DayStatus.NOT_LISTED,
         DayStatus.NO_DATA,
-        DayStatus.CLOSED,
+        DayStatus.NO_DATA,
+        DayStatus.NO_DATA,
         DayStatus.NO_DATA,
         DayStatus.PARTIAL,
         DayStatus.COMPLETE,
@@ -258,7 +258,7 @@ def _contract_days(schedule: Any, first: date, last: date) -> tuple[date, ...]:
 
 
 def _last_ts(bundle: ServiceBundle, symbol: str, expiry: str = EXPIRY) -> int | None:
-    message = LastTs(schema_version=1, contract=ContractKey(symbol, expiry))
+    message = LastTs(schema_version=SCHEMA_VERSION, contract=ContractKey(symbol, expiry))
     result = last_ts_result_from(bundle.bus.request("bar_store.last_ts", encode(message)))
     return result.ts
 
@@ -272,7 +272,7 @@ def _report(
     as_of: datetime = FIXED_NOW,
 ) -> Any:
     message = StatusReport(
-        schema_version=1,
+        schema_version=SCHEMA_VERSION,
         contract=ContractKey(*contract),
         first_trade_date=first.isoformat(),
         last_trade_date=last.isoformat(),

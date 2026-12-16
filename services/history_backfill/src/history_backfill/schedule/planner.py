@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from domain.bar_quality import bar_datetime
+from domain.bars import to_ns
+from domain.calendar import session_close
+from domain.expiry import Contract
+
+from history_backfill.config import ScheduleConfig
+from history_backfill.windows import ContractWindow
+
+LOOKAHEAD_DAYS = 8  # a full week, so a weekend does not hide the next session
+
+
+@dataclass(frozen=True, slots=True)
+class RunDue:
+    at: int
+    trade_date: date
+    group: str
+    contracts: tuple[Contract, ...]
+
+
+class DailyPlanner:
+    """Turns each group's session close and the configured update delay into due runs."""
+
+    def __init__(self, windows: ContractWindow, config: ScheduleConfig) -> None:
+        self.windows = windows
+        self.reference = windows.reference
+        self.config = config
+
+    def next_due(self, after: int) -> tuple[RunDue, ...]:
+        candidates = [
+            (at, day, group)
+            for group in self.reference.calendar_groups
+            for day in self._days(group, after)
+            for at in self._times(day, group, after)
+        ]
+        if not candidates:
+            return ()
+        earliest = min(item[0] for item in candidates)
+        tied = sorted(
+            (item for item in candidates if item[0] == earliest), key=lambda item: (item[2], item[1])
+        )
+        return tuple(RunDue(at, day, group, self._contracts(group, day)) for at, day, group in tied)
+
+    def _days(self, group: str, after: int) -> Iterator[date]:
+        now = bar_datetime(after)
+        margin = self.config.update_delay
+        day = (now - margin).date() - timedelta(days=1)
+        last = (now + margin).date() + timedelta(days=LOOKAHEAD_DAYS)
+        while day <= last:
+            yield day
+            day += timedelta(days=1)
+
+    def _times(self, day: date, group: str, after: int) -> tuple[int, ...]:
+        schedule = self.reference.calendar_groups[group]
+        close = session_close(day, schedule, self.reference.holidays[group])
+        if close is None:
+            return ()
+        at = to_ns(close + self.config.update_delay)
+        return (at,) if at > after else ()
+
+    def _contracts(self, group: str, day: date) -> tuple[Contract, ...]:
+        schedule = self.reference.calendar_groups[group]
+        holidays = self.reference.holidays[group]
+        if session_close(day, schedule, holidays) is None:
+            return ()
+        contracts: list[Contract] = []
+        for symbol in self.reference.registry.symbols():
+            if self.reference.registry.get(symbol).calendar_group == group:
+                contracts.extend(self.windows.contracts_from(symbol, day))
+        return tuple(sorted(contracts, key=lambda item: item.expiry))

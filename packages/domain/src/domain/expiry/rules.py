@@ -2,7 +2,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from domain.calendar import HolidayKind, WeeklySchedule, expected_minutes
+from domain.calendar import HolidayKind, WeeklySchedule
 from domain.calendar.holidays import HolidayTable
 from domain.registry import Instrument
 
@@ -35,9 +35,15 @@ class ExpiryCalendar:
 
 @dataclass(frozen=True, slots=True)
 class Contract:
+    """One listed contract. It has no start of life here: the data source sets its first bar.
+
+    `active_from` is the last minute of the previous contract of the same cycle; a contract is
+    treated as trading from there on. Its history can begin earlier: the data source sets the start.
+    """
+
     symbol: str
     expiry: str
-    first_minute: datetime
+    active_from: datetime
     last_minute: datetime
     last_day_verified: bool
 
@@ -88,21 +94,40 @@ def generate_contracts(
     return tuple(contracts)
 
 
+def shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
+    index = year * 12 + (month - 1) + delta
+    return index // 12, index % 12 + 1
+
+
+def _parse_expiry(expiry: str) -> tuple[int, int]:
+    return int(expiry[:4]), int(expiry[5:7])
+
+
+def _previous_listed(months: tuple[int, ...], year: int, month: int) -> tuple[int, int]:
+    earlier = [item for item in months if item < month]
+    if earlier:
+        return year, max(earlier)
+    return year - 1, max(months)
+
+
 def _make_contract(
     instrument: Instrument,
     calendar: ExpiryCalendar,
     year: int,
     month: int,
 ) -> Contract:
-    first_day = _first_business_day(year, month, calendar)
-    first_minute = expected_minutes(first_day, calendar.schedule)[0].start
     last_day = expiry_date(instrument.expiry_rule, year, month, calendar)
     last_minute = _last_minute(last_day, instrument.expiry_time, calendar.schedule)
+    previous_year, previous_month = _previous_listed(
+        tuple(sorted(set(instrument.listed_months))), year, month
+    )
+    previous_day = expiry_date(instrument.expiry_rule, previous_year, previous_month, calendar)
+    active_from = _last_minute(previous_day, instrument.expiry_time, calendar.schedule)
     verified = instrument.expiry_time_checked and calendar.holidays.is_complete(last_day.year)
     return Contract(
         symbol=instrument.symbol,
         expiry=f"{year:04d}-{month:02d}",
-        first_minute=first_minute,
+        active_from=active_from,
         last_minute=last_minute,
         last_day_verified=verified,
     )

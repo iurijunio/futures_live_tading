@@ -42,6 +42,14 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
   the commands that build and test this project, each one run once". Show them to the user and ask.
 - `.flow/config.json` gets `checks` only after the user answers: the commands, or `"none: <reason>"`.
 
+## Branch
+- Before a new feature: if the project folder is on the main branch, suggest `feature/<name>` and create
+  it only after the user agrees. All runs of the feature stay on it.
+- When the user says the feature is finished: suggest merging it (`--no-ff`) into the main branch and
+  deleting the branch; do both only after the user agrees.
+- `.flow/runs/` is local work: only the latest run is kept and none is committed. What must last goes to
+  `docs/`.
+
 ## Procedure
 0. Spec first, in the project folder. New
    project: `node .flow/lib/cli.mjs docs-init`, then fill `docs/prd.md` and `docs/constitution.md` with the user
@@ -49,8 +57,9 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
    approves), then `plan.md`, then one file per subtask with `node .flow/lib/cli.mjs task <feature-id> <slug>`.
    Task files are the `<task-file>` of `start`. `node .flow/lib/cli.mjs features` lists progress.
 1. `node .flow/lib/cli.mjs preflight` - any FAIL: stop and ask the user.
-2. `node .flow/lib/cli.mjs new <run> [feature|bugfix]`. A feature gets its own branch `feature/<run>` in the
-   project folder and its own implementer session; all bugfix runs share one standing session. Add
+2. `node .flow/lib/cli.mjs new <run> [feature|bugfix]`. Runs work in the
+   project folder, on the branch it is on; `new` prints it (branch rules above). A feature has its own
+   implementer session; all bugfix runs share one standing session. Add
    `--worktree` only when the user approves it (they keep working in the project folder, or the work may
    be thrown away): commit docs/ first. Without it, never switch branches while the run is open.
 3. Feature: the subtask file from the plan is the task. Bugfix: write goal, files, limits and
@@ -74,5 +83,6 @@ active at a time. Hard guards depend on your tool; where none exists, these rule
   `.flow/skills/curate-memory.md` (`docs/memory.md`, at most 40 lines).
 - Only you read and write `docs/memory.md`; workers never see it.
 - A report with `VERDICT: pass` and no `EVIDENCE` is not verified: tell the user and ask what to do.
+  `close` refuses it, and nothing is committed before it closes; `--user-approved` only after they accept.
 - Save a decision when it is made: `node .flow/lib/cli.mjs remember <decision|lesson> <line>`. Note a harness fault
   when it happens: `node .flow/lib/cli.mjs note coordinator <suggest|error|tokens> <one line>`.

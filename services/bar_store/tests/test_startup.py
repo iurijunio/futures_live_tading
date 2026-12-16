@@ -17,7 +17,8 @@ def test_broken_reference_row_stops_start(tmp_path: Path, capsys: pytest.Capture
     )
     config_path = tmp_path / "bar_store.toml"
     config_path.write_text(
-        '[storage]\ndata_dir = "data"\n[bus]\nnats_url = "nats://127.0.0.1:4222"\n',
+        '[storage]\ndata_dir = "data"\nstaged_batch_timeout_seconds = 300.0\n'
+        '[bus]\nnats_url = "nats://127.0.0.1:4222"\n',
         encoding="utf-8",
     )
     called = False
@@ -43,7 +44,8 @@ def test_broken_holiday_row_stops_start(tmp_path: Path, capsys: pytest.CaptureFi
     )
     config_path = tmp_path / "bar_store.toml"
     config_path.write_text(
-        '[storage]\ndata_dir = "data"\n[bus]\nnats_url = "nats://localhost:4222"\n',
+        '[storage]\ndata_dir = "data"\nstaged_batch_timeout_seconds = 300.0\n'
+        '[bus]\nnats_url = "nats://127.0.0.1:4222"\n',
         encoding="utf-8",
     )
 

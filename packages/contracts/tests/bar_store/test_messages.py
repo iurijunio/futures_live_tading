@@ -84,7 +84,7 @@ def test_unknown_schema_version_is_a_typed_error(registry: Registry) -> None:
 
 def test_unknown_schema_version_on_decode_is_a_typed_error(registry: Registry) -> None:
     payload = FIXTURE.read_bytes().replace(
-        b'"schema_version":1', f'"schema_version":{NEXT_VERSION}'.encode(), 1
+        f'"schema_version":{SCHEMA_VERSION}'.encode(), f'"schema_version":{NEXT_VERSION}'.encode(), 1
     )
     with pytest.raises(UnknownStoreVersionError) as error:
         decode_message(payload, registry)

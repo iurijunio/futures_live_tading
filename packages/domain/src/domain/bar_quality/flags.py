@@ -72,9 +72,10 @@ def outlier(
 ) -> tuple[bool, ...]:
     window = thresholds.outlier_window
     ranges = deque((bar.high - bar.low for bar in context.prior_bars[-window:]), maxlen=window)
-    previous: dict[tuple[object, ...], QualityBar] = {
-        segment_key(bar.ts, context): bar for bar in context.prior_bars
-    }
+    previous: dict[tuple[object, ...], QualityBar] = {}
+    if context.prior_bars:
+        last = context.prior_bars[-1]
+        previous[segment_key(last.ts, context)] = last
     result: list[bool] = []
     for bar in bars:
         key = segment_key(bar.ts, context)
@@ -129,7 +130,17 @@ def calendar_mismatch(
     bars: Sequence[QualityBar],
     context: QualityContext,
 ) -> tuple[CalendarMismatch | None, ...]:
-    return tuple(calendar_mismatch_for(bar.ts, context) for bar in bars)
+    cache: dict[date, CalendarMismatch | None] = {}
+    result: list[CalendarMismatch | None] = []
+    for bar in bars:
+        day = trade_day(bar.ts, context)
+        if day is None:
+            result.append(calendar_mismatch_for(bar.ts, context))
+            continue
+        if day not in cache:
+            cache[day] = calendar_mismatch_for(bar.ts, context)
+        result.append(cache[day])
+    return tuple(result)
 
 
 def doubled_median(values: Sequence[int]) -> int:

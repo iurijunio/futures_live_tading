@@ -3,8 +3,9 @@ from enum import StrEnum
 import msgspec
 
 from contracts.bar_store.messages import ContractKey
+from contracts.envelope import MessageHeader
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class AlertKind(StrEnum):
@@ -13,6 +14,7 @@ class AlertKind(StrEnum):
     STORE_UNREACHABLE = "store_unreachable"
     STORE_ERROR = "store_error"
     DAY_NOT_FINAL = "day_not_final"
+    SOURCE_HOLE = "source_hole"
 
 
 class AlertContractError(ValueError):
@@ -45,11 +47,6 @@ class BackfillAlert(AlertBase, tag="backfill_alert"):
 
 AlertMessage = BackfillAlert
 ALERT_TYPES = frozenset({BackfillAlert.__struct_config__.tag})
-
-
-class MessageHeader(msgspec.Struct, frozen=True):
-    type: str
-    schema_version: int
 
 
 def check_version(version: int) -> None:

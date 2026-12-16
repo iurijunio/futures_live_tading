@@ -13,8 +13,15 @@ only choose which days to pass to it.
 
 Three runs, one implementer session each:
 1. `001-alert-contract`, then `002-service-base`.
-2. `003-day-backfill`, then `004-initial-load`.
+2. `007-service-kit` (added after run 1: one home for code services share), then
+   `003-day-backfill`, then `004-initial-load`.
 3. `005-daily-runs`, then `006-manual-command`.
+
+Progress (2026-12-14): all seven tasks are done and reviewed on `feature/history-backfill`. The flow
+allows one implement stage per run, so tasks 003 to 006 each took their own run, plus bugfix runs for
+review leftovers. Simplified on 2026-12-14 by the owner: the manual command, `scripts/backfill_status.py`
+and the second daily run were removed. Left: AC18 by the owner
+(`ac18-runbook.md`), then the merge into main.
 
 After run 3 the owner runs the service once against the real NT8 bridge and `bar_store` (AC18);
 `docs/features/005-history-backfill/evidence.md` holds the status report it prints.
@@ -37,7 +44,7 @@ Run 1
   in `bar_store`), `history_backfill.toml`, `README.md`, `src/history_backfill/`:
   - `config.py` - sections `[bridge]` (host, port, history_timeout, default 60 s because the AddOn
     waits up to 30 s), `[store]` (nats_url, request_timeout 30 s), `[retry]` (first_wait, factor,
-    tries), `[schedule]` (after_close_delay 30 min, second_delay 15 h), `[load]` (earliest date per
+    tries), `[schedule]` (update_delay_hours 15), `[load]` (earliest date per
     symbol). The bridge token comes from `NT_BRIDGE_TOKEN`.
   - `logging.py` - `log_event`, same format as `bar_store`.
   - `store/` - `StoreClient` over a `Bus` protocol (`request(subject, payload) -> bytes`):
@@ -50,21 +57,19 @@ Run 1
 - Root `pyproject.toml` and `uv.lock` - add the member.
 
 Run 2
-- `src/history_backfill/day/` - `DayBackfill.run(contract, trade_date, force=False)`: fetch, split
+- `src/history_backfill/day/` - `DayBackfill.run(contract, trade_date)`: fetch, split
   into batches, write with a `FetchRecord`, apply the final rules of the spec, map `StoreError`
-  codes to log lines and alerts (`final_day_guard` gets its own alert; no `force` unless passed).
+  codes to log lines and alerts (`final_day_guard` gets its own alert; the write is never forced).
 - `src/history_backfill/load/` - `LoadPlanner`: contracts from `generate_contracts`, newest first per
-  symbol, days newest first; reads `bar_store.status` to skip final, `closed`, `not_listed`,
-  `expired` and `in_progress` days; applies the earliest date and the "whole contract empty" stop.
+  symbol, days newest first; reads `bar_store.status` to skip final, `closed`, `expired`
+  and `in_progress` days; applies the earliest date and the "whole contract empty" stop.
 
 Run 3
 - `src/history_backfill/schedule/` - `DailyPlanner`: for each calendar group, the next close from
-  `session_close`, the after-close and second due times, the contracts alive that day; sends
-  `day_not_final` when the second run leaves a closed day not final.
+  `session_close`, the one daily due time, the contracts alive that day; sends `day_not_final` when
+  the daily run leaves a closed day not final.
 - `src/history_backfill/main.py` - service loop: initial load, then wait for the next due time;
   bridge or NATS unreachable logs, alerts and waits for the next run.
-- `src/history_backfill/command.py` - `python -m history_backfill.command --symbol --expiry --from
-  --to [--force]`, using `DayBackfill`.
 
 ## Contracts
 - New: `BackfillAlert` on `alerts.history_backfill`, published (no reply), schema_version 1.

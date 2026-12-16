@@ -11,6 +11,7 @@ class StoreErrorCode(StrEnum):
     FINAL_DAY_GUARD = "final_day_guard"
     FINAL_BEFORE_CLOSE = "final_before_close"
     UNKNOWN_CONTRACT = "unknown_contract"
+    UNKNOWN_BATCH = "unknown_batch"
     STORAGE_FAILURE = "storage_failure"
 
 

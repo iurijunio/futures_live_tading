@@ -25,7 +25,6 @@ from domain.expiry import Contract
 
 
 class DayStatus(StrEnum):
-    NOT_LISTED = "not_listed"
     EXPIRED = "expired"
     UNKNOWN_CALENDAR = "unknown_calendar"
     UNVERIFIED_CALENDAR = "unverified_calendar"
@@ -177,8 +176,6 @@ def contract_life_status(
     session: tuple[MinuteRange, ...],
 ) -> DayStatus | None:
     """Return the whole-day life status, or None when the contract trades that day."""
-    if session and session[-1].end <= contract.first_minute:
-        return DayStatus.NOT_LISTED
     if session and session[0].start > contract.last_minute:
         return DayStatus.EXPIRED
     return None

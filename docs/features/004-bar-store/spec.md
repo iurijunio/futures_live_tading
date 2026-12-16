@@ -77,11 +77,16 @@ for those days is to mark them so backtests can leave them out, not to model the
 - Estimate: about 5 MB per contract per year. With the contracts `history-backfill` keeps, 15 years of
   10 symbols should take 1 to 3 GB.
 - Separate small tables hold the fetch records, the corrections log, the load log, the final marks and
-  the known gaps (contract, range, when recorded, when filled).
+  the known gaps (contract, range, when recorded, when filled). They are grouped by contract, like
+  the bars by symbol and year, so a commit rewrites only the groups it touches. A store written by
+  the earlier one-file-per-day layout migrates at startup without a manual step.
 
 ## Contracts and platform
-- The batch, its reply, the last-`ts` query, the status report query and their subjects are defined
-  in `packages/contracts`, each message with `schema_version`.
+- The batch, its reply, the staged request batch (`StageBars` / `CommitBatch`), the last-`ts`
+  query, the status report query and their subjects are defined in `packages/contracts`, each
+  message with `schema_version`; the current bar-store message version is 2. `CommitBatch` carries
+  the staged day keys so a batch with no bars can commit marks alone and a batch with missing staged
+  days is rejected whole with `unknown_batch`.
 - The single-instance lock and the file replacement work on Windows and Linux with no OS-specific
   code. A lock left by a crashed process does not block the next start.
 - Logs are JSON lines on stdout.
@@ -94,7 +99,8 @@ for those days is to mark them so backtests can leave them out, not to model the
 - A batch is all or nothing, also when it spans several files. Every bar is validated first; a new
   manifest generation commits all files at once. On start, files of an uncommitted batch are deleted.
 - The same bar written twice leaves one row and counts as unchanged, so a caller that lost a reply
-  can resend.
+  can resend. Re-staging a batch day replaces its staged bars; committing an already committed batch
+  returns its result without another commit, and an expired or unknown batch returns `unknown_batch`.
 - A bar whose values differ from the stored one replaces it and gets the `corrected` flag. The old
   and new values go to the corrections log with the time of the change.
 - A caller marks a day final with a fetch made after the day closed; a final mark whose fetch time is
@@ -136,7 +142,6 @@ Per minute:
 | Status | Meaning |
 |---|---|
 | `bar` | A stored bar exists. Its flags are separate. |
-| `not_listed` | Before the contract's first trading minute. |
 | `expired` | After the contract's last trading minute. |
 | `unknown_calendar` | The year is not declared complete in the calendar table. |
 | `unverified_calendar` | The contract's last trading day, when its expiry time was not checked against CME. |
@@ -149,7 +154,7 @@ Per minute:
 Per trading day:
 | Status | Meaning |
 |---|---|
-| `not_listed` / `expired` | The whole day is outside the contract's life. |
+| `expired` | The whole day is after the contract's last trading minute. |
 | `unknown_calendar` / `unverified_calendar` | As per minute. No holes are claimed. |
 | `closed` | `holiday_closed`: no session. |
 | `in_progress` | The session has not closed at the time passed in. |

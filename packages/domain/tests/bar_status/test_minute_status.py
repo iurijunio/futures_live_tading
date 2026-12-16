@@ -41,17 +41,12 @@ def test_minute_status_priority_life(minute_cases: tuple) -> None:
         as_of=minute_range.start,
         irregular_reason="early_close",
     )
-    listed_first = replace(
-        unknown,
-        contract=replace(unknown.contract, first_minute=unknown_start + MINUTE),
-    )
     expired_first = replace(
         unknown,
         contract=replace(unknown.contract, last_minute=unknown_start - MINUTE),
     )
 
     assert _only_status(bar_first) is MinuteStatus.BAR
-    assert _only_status(listed_first) is MinuteStatus.NOT_LISTED
     assert _only_status(expired_first) is MinuteStatus.EXPIRED
 
 
