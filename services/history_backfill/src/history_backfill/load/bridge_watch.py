@@ -25,7 +25,6 @@ class BridgeWatch:
     def reset(self) -> None:
         self.position = None
         if self.observer is not None:
-            self.observer.reset()
             self.observer.streak = 0
 
     @property

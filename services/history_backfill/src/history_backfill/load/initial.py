@@ -394,7 +394,7 @@ class InitialLoad:
         result = await self.observer.fetch_range(contract.symbol, contract.expiry, *span)
         if not result.outcome.complete and not result.outcome.unknown_contract:
             return False, held, True  # incomplete: the range stays pending for the next start
-        results = await self._settle(contract, pending, result, span, days)
+        results = await self._settle(contract, pending, result, span)
         pending_after = any(_result_pending(item) for item in results)
         held_after = held or any(item.has_bars for item in results)
         return result.outcome.unknown_contract, held_after, pending_after
@@ -405,33 +405,14 @@ class InitialLoad:
         pending: list[date],
         result: FetchResult,
         span: tuple[int, int],
-        statuses: list[StatusDay],
     ) -> list[DayResult]:
         self._log_closed_day_bars(contract, result)
         inputs: list[DayInput] = []
-        key = {"symbol": contract.symbol, "expiry": contract.expiry}
         for day in pending:
             self.watch.at(contract, day)
             start, end = self.planner.session_span(contract.symbol, day)
             bars = tuple(item for item in result.bars if start <= item.ts < end)
-            answer = FetchResult(bars, result.outcome)
-            chosen_span = span
-            if not bars and self._should_reask(contract, day, statuses, result):
-                second = await self.observer.fetch_range(contract.symbol, contract.expiry, start, end)
-                second_bars = tuple(item for item in second.bars if start <= item.ts < end)
-                day_str = day.isoformat()
-                if second_bars:
-                    log_event(
-                        "first_answer_short",
-                        contract=key,
-                        trade_date=day_str,
-                        bars=len(second_bars),
-                    )
-                else:
-                    log_event("day_reasked_empty", contract=key, trade_date=day_str)
-                answer = FetchResult(second_bars, second.outcome)
-                chosen_span = (start, end)
-            inputs.append(DayInput(day, answer, chosen_span))
+            inputs.append(DayInput(day, FetchResult(bars, result.outcome), span))
         results = await self.backfill.settle_many(contract, inputs)
         for item, outcome in zip(inputs, results, strict=True):
             day = item.trade_date
@@ -461,24 +442,6 @@ class InitialLoad:
                 reason="no_session",
             )
 
-    def _should_reask(
-        self,
-        contract: Contract,
-        day: date,
-        statuses: list[StatusDay],
-        result: FetchResult,
-    ) -> bool:
-        if not self.planner.has_session(contract.symbol, day):
-            return False
-        earlier = any(
-            date.fromisoformat(item.trade_date) < day and _status_has_bars(item) for item in statuses
-        )
-        return earlier or bool(result.bars)
-
 
 def _result_pending(result: DayResult) -> bool:
     return result.status is None or result.error is not None
-
-
-def _status_has_bars(day: StatusDay) -> bool:
-    return holds_data(day) and any(group.ranges for group in day.minutes)

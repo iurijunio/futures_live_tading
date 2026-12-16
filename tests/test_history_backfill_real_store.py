@@ -301,7 +301,7 @@ async def run_load(
 
         store_client = StoreClient(bus, reference.registry)
         windows = ContractWindow(reference)
-        observer = FetchObserver(DayFetcher(client, now_ns, no_sleep, retry), retry.tries)
+        observer = FetchObserver(DayFetcher(client, now_ns, no_sleep, retry))
         alerts = AlertPublisher(bus)
         backfill = DayBackfill(observer, store_client, alerts, windows, now_ns)
         planner = LoadPlanner(store_client, windows, FLOOR, now_ns, 1)
@@ -379,7 +379,7 @@ def _run_restart_phase(
         assert completed is True
         assert restarted.bus.published == []
         assert {request.expiry for request in requests}.isdisjoint({FUTURE_EXPIRY})
-        assert any(
+        assert not any(
             request.expiry == CONTRACT_EXPIRY
             and request.start == hole_bounds[0]
             and request.end == hole_bounds[1]
@@ -398,6 +398,27 @@ def _run_restart_phase(
         return requests
 
 
+def _run_recovery_phase(
+    data_dir: Path,
+    reference: ReferenceData,
+    market_dir: Path,
+    bars: tuple[BarMessage, ...],
+    hole: tuple[int, int],
+) -> None:
+    with open_session(data_dir, reference) as recovered:
+        bridge = ControlledBridge(
+            FakeConfig(history={(SYMBOL, CONTRACT_EXPIRY): bars}, registry=reference.registry)
+        )
+        assert asyncio.run(run_load(reference, market_dir, recovered.bus, bridge)) is True
+        assert any(
+            item.expiry == CONTRACT_EXPIRY and (item.start, item.end) == hole
+            for item in history_requests(bridge)
+        )
+        stored = [item for item in read_table(data_dir, TableName.BARS) if item["expiry"] == CONTRACT_EXPIRY]
+        recovered_bars = [item for item in stored if hole[0] <= to_ns(item["ts"]) < hole[1]]
+        assert len(recovered_bars) == BARS_PER_DATA_DAY
+
+
 def _assert_store_files(
     session: Session,
     reference: ReferenceData,
@@ -411,12 +432,16 @@ def _assert_store_files(
     assert manifest is not None
     assert any(path.startswith("symbol=MNQ/year=2026/bars-") for path in manifest.tables[TableName.BARS])
     stored_bars = [row for row in read_table(data_dir, TableName.BARS) if row["expiry"] == CONTRACT_EXPIRY]
-    expected_bars = [item for item in bars if item.ts <= to_ns(contract.last_minute)]
+    expected_bars = [
+        item
+        for item in bars
+        if item.ts <= to_ns(contract.last_minute) and not hole_bounds[0] <= item.ts < hole_bounds[1]
+    ]
     assert len(stored_bars) == len(expected_bars)
     assert max(row["ts"] for row in stored_bars) <= contract.last_minute
     stored_days = {row["trade_date"] for row in stored_bars}
-    assert stored_days == set(data_days) | {HOLIDAY}
-    assert hole_day in stored_days and expiry_day in stored_days and HOLIDAY in stored_days
+    assert stored_days == (set(data_days) - {hole_day}) | {HOLIDAY}
+    assert hole_day not in stored_days and expiry_day in stored_days and HOLIDAY in stored_days
     marks = read_table(data_dir, TableName.FINAL_MARKS)
     _assert_marks(marks, data_days, expiry_day)
     _assert_statuses(session, reference, hole_day, expiry_day)
@@ -471,3 +496,4 @@ def test_load_against_real_store_handles_empty_months_expiry_hole_holiday_and_re
     first_requests, _first_marks = _run_first_phase(data_dir, reference, market_dir, bars)
     assert first_requests
     _run_restart_phase(data_dir, reference, market_dir, bars, hole_bounds)
+    _run_recovery_phase(data_dir, reference, market_dir, bars, hole_bounds)

@@ -107,7 +107,7 @@ def _run_load(
         await client.connect()
         try:
             fetcher = DayFetcher(client, _clock, asyncio.sleep, RETRY)
-            observer = FetchObserver(fetcher, RETRY.tries)
+            observer = FetchObserver(fetcher)
             backfill = DayBackfill(observer, store, AlertPublisher(bus), windows_for(reference), _clock)
             planner = LoadPlanner(store, windows_for(reference), {}, _clock, 1)
             watch = BridgeWatch(observer, AlertReporter(AlertPublisher(bus), _clock), 3)

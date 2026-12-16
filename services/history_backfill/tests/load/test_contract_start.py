@@ -109,7 +109,7 @@ def _run(
     def clock() -> int:
         return now_ns
 
-    observer = FetchObserver(fetcher, TRIES)
+    observer = FetchObserver(fetcher)
     backfill = DayBackfill(observer, store, alerts, windows_for(reference), clock)
     planner = LoadPlanner(store, windows_for(reference), FLOOR if floor is None else floor, clock, 1)
     watch = BridgeWatch(observer, AlertReporter(alerts, clock), 3)

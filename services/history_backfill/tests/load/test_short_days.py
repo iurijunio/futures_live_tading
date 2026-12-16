@@ -59,7 +59,7 @@ class Run:
         self.bus = DomainLoadBus(reference, bar_datetime(NOW_NS))
         store = StoreClient(self.bus, reference.registry)
         alerts = AlertPublisher(self.bus)
-        observer = FetchObserver(fetcher, tries=3)
+        observer = FetchObserver(fetcher)
         windows = windows_for(reference)
         self.load = InitialLoad(
             LoadPlanner(store, windows, {TEST_SYMBOL: FLOOR}, lambda: NOW_NS, 1),

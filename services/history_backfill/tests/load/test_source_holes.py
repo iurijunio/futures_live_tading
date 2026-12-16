@@ -341,7 +341,7 @@ def test_daily_run_asks_a_still_open_hole_once(load_reference: ReferenceData) ->
     def clock() -> int:
         return NOW_NS
 
-    observer = FetchObserver(fetcher, RETRY_TRIES)
+    observer = FetchObserver(fetcher)
     alerts = AlertPublisher(bus)
     windows = windows_for(load_reference)
     store = StoreClient(bus, load_reference.registry)

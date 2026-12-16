@@ -78,7 +78,7 @@ def _run(
     def clock() -> int:
         return TRADING_NOW_NS
 
-    observer = FetchObserver(fetcher, TRIES)
+    observer = FetchObserver(fetcher)
     backfill = DayBackfill(observer, store, alerts, windows_for(reference), clock)
     planner = LoadPlanner(store, windows_for(reference), earliest, clock, 1)
     watch = BridgeWatch(observer, AlertReporter(alerts, clock), LIMIT)

@@ -197,6 +197,16 @@
         "history-backfill-startup-crash2"
       ],
       "status": "open"
+    },
+    {
+      "id": "882c4d",
+      "kind": "error",
+      "text": "implementer (pi opencode-go/hy4-flash) stopped on provider error 502001 at the start of the fix stage; one resume message to the same dispatch, after the user agreed, finished it (run backfill-dead-path)",
+      "count": 1,
+      "runs": [
+        "none"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

@@ -45,21 +45,15 @@ CONNECTION = "provider"
 
 @dataclass(frozen=True, slots=True)
 class DayResult:
-    """The store's final status, or the store error code that stopped the day.
-
-    `empty` means the day has no bars at the source: its session is closed, the source answered with
-    no bars after a complete fetch, or it does not know the contract.
-    """
+    """The store's final status, or the store error code that stopped the day."""
 
     trade_date: date
     status: DayStatus | None = None
     error: StoreErrorCode | None = None
-    empty: bool = False
     has_bars: bool = False  # the day's bars were stored or already present
     fault: bool = False  # stored bars contradict the source: a definite setup fault
     answered: bool = False  # `retry_hole` got a complete, connected answer
     bars: int = 0  # bars in that answer
-    reported: bool = False  # an alert for this day was already published by the run that produced it
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +68,6 @@ class _DayInfo:
     index: int
     item: DayInput
     bars: tuple[BarMessage, ...]
-    filtered: FetchResult
     reason: str | None
 
 
@@ -111,18 +104,6 @@ class DayBackfill:
         self._unknown_held_alerted: set[ContractKey] = set()
         self.holes = HoleTracker()
 
-    async def run(self, contract: Contract, trade_date: date) -> DayResult:
-        schedule, holidays = self._calendar(contract)
-        session = expected_minutes(trade_date, schedule)
-        day = trade_date.isoformat()
-        key = ContractKey(contract.symbol, contract.expiry)
-        if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED or not session:
-            log_event("day_skipped", contract=_fields(key), trade_date=day, reason="no_session")
-            return DayResult(trade_date, empty=True)  # no session, so no bars can exist for the day
-        start, end = to_ns(session[0].start), to_ns(session[-1].end)
-        result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
-        return await self.settle(contract, trade_date, result, (start, end))
-
     async def retry_hole(
         self, contract: Contract, trade_date: date, above: int = 0, whole: float | None = None
     ) -> DayResult:
@@ -134,13 +115,13 @@ class DayBackfill:
         schedule, holidays = self._calendar(contract)
         session = expected_minutes(trade_date, schedule)
         if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED or not session:
-            return DayResult(trade_date, empty=True)
+            return DayResult(trade_date)
         start, end = to_ns(session[0].start), to_ns(session[-1].end)
         result = await self.fetcher.fetch_range(contract.symbol, contract.expiry, start, end)
         answered = result.outcome.complete and result.outcome.connected
         count = len(result.bars)
         if count <= above:
-            return DayResult(trade_date, empty=not count, answered=answered, bars=count)
+            return DayResult(trade_date, answered=answered, bars=count)
         force = whole is not None and count >= whole
         settled = await self.settle(contract, trade_date, result, (start, end), force)
         return replace(settled, answered=answered, bars=count)
@@ -164,15 +145,10 @@ class DayBackfill:
                 held, trading = await self._unknown_contract_state(contract)
                 if held or trading:
                     await self._report_unknown_contract(key, day, held)
-                    return DayResult(
-                        trade_date,
-                        fault=held and trading,
-                        reported=True,
-                    )
+                    return DayResult(trade_date, fault=held and trading)
             bars, dropped = _filter_life(contract, result.bars)
             if dropped:
                 _log_left_out(key, day, dropped)
-            filtered = FetchResult(bars, result.outcome)
             await self._write(key, day, bars, record, force)
             reason = self._final_reason(result, close)
             if reason is not None:
@@ -180,7 +156,7 @@ class DayBackfill:
                 return DayResult(trade_date, has_bars=bool(bars))
             marked = await self.store.mark_final(MarkFinal(SCHEMA_VERSION, key, day, record))
             log_event("day_final", contract=_fields(key), trade_date=day, status=marked.status.value)
-            return DayResult(trade_date, marked.status, empty=_answered_empty(filtered), has_bars=bool(bars))
+            return DayResult(trade_date, marked.status, has_bars=bool(bars))
         except StoreReplyError as exc:
             await self._report_store_error(key, day, exc)
             return DayResult(trade_date, error=exc.code)
@@ -244,16 +220,14 @@ class DayBackfill:
                 results[index] = DayResult(
                     item.trade_date,
                     fault=held and trading,
-                    reported=True,
                 )
                 return True
         bars, dropped = _filter_life(contract, item.result.bars)
         if dropped:
             _log_left_out(context.key, day_str, dropped)
-        filtered = FetchResult(bars, item.result.outcome)
         close = session_close(item.trade_date, context.schedule, context.holidays)
         reason = self._final_reason(item.result, close)
-        context.info[index] = _DayInfo(index, item, bars, filtered, reason)
+        context.info[index] = _DayInfo(index, item, bars, reason)
         if bars:
             message = StageBars(
                 SCHEMA_VERSION, context.batch_id, day_str, context.key, record, False, list(bars)
@@ -312,12 +286,7 @@ class DayBackfill:
             log_event(
                 "day_final", contract=_fields(context.key), trade_date=day_str, status=entry.status.value
             )
-        return DayResult(
-            info.item.trade_date,
-            entry.status,
-            empty=_answered_empty(info.filtered),
-            has_bars=has_bars,
-        )
+        return DayResult(info.item.trade_date, entry.status, has_bars=has_bars)
 
     def _finish_without_store(self, context: _BatchContext, index: int, item: DayInput) -> DayResult:
         info = context.info.get(index)
@@ -327,7 +296,7 @@ class DayBackfill:
         log_event("day_written", contract=_fields(context.key), trade_date=day_str, bars=len(info.bars))
         if info.reason is not None:
             log_event("day_skipped", contract=_fields(context.key), trade_date=day_str, reason=info.reason)
-        return DayResult(item.trade_date, empty=_answered_empty(info.filtered))
+        return DayResult(item.trade_date)
 
     def store_first_day(self, contract: Contract) -> str:
         """The earliest day the store can hold for the contract: the day it was first listed.
@@ -456,14 +425,6 @@ def _log_left_out(key: ContractKey, day: str, dropped: Sequence[BarMessage]) -> 
         first_ts=dropped[0].ts,
         reason="after_contract_expiry",
     )
-
-
-def _answered_empty(result: FetchResult) -> bool:
-    """True when the data source answered with no bars, or does not know the contract at all."""
-    outcome = result.outcome
-    if outcome.unknown_contract:
-        return True
-    return outcome.complete and outcome.connected and not result.bars
 
 
 def _fields(key: ContractKey) -> dict[str, str]:

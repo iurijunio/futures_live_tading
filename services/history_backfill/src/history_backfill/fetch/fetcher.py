@@ -7,7 +7,6 @@ from bridge_client import BridgeClient, BridgeClientError, BridgeResponseError
 from bridge_client.events import BridgeErrorEvent, BridgeEvent, FeedStatusEvent, SessionLostEvent
 from contracts.bars import BarMessage
 from contracts.bridge import BridgeErrorCode
-from domain.bars import NS_PER_MINUTE
 from service_kit.logging import log_event
 
 from history_backfill.config import RetryConfig
@@ -32,10 +31,6 @@ def _settled_range(result: FetchResult, start: int, end: int) -> bool:
     return outcome.unknown_contract or (outcome.complete and outcome.connected)
 
 
-def _is_short(bars: Sequence[BarMessage], start: int, end: int) -> bool:
-    return bool(bars) and (bars[0].ts > start or bars[-1].ts + NS_PER_MINUTE < end)
-
-
 class DayFetcher:
     """Fetches one range, retrying with growing waits before giving up."""
 
@@ -50,9 +45,6 @@ class DayFetcher:
         self.clock = clock
         self.sleep = sleep
         self.retry = retry
-
-    async def fetch(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
-        return await self._with_retries(symbol, expiry, start, end, self._settled_day)
 
     async def fetch_range(self, symbol: str, expiry: str, start: int, end: int) -> FetchResult:
         """A wide request: a complete, connected reply is settled even when it holds no bars."""
@@ -125,15 +117,3 @@ class DayFetcher:
             if isinstance(event, SessionLostEvent):
                 log_event("bridge_session_lost", reconnects=event.reconnects, detail=event.detail)
             events.append(event)
-
-    @staticmethod
-    def _settled_day(result: FetchResult, start: int, end: int) -> bool:
-        outcome = result.outcome
-        if outcome.unknown_contract:
-            return True  # a definite answer: retrying the same question cannot change it
-        return (
-            outcome.complete
-            and outcome.connected
-            and bool(result.bars)
-            and not _is_short(result.bars, start, end)
-        )

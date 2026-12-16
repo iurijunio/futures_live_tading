@@ -402,6 +402,16 @@
         "history-backfill-empty-month"
       ],
       "status": "open"
+    },
+    {
+      "id": "972500",
+      "kind": "suggest",
+      "text": "Add the removed-name search (`\\.fetch\\(`, `_settled_day`, `_is_short`, `take_failures`, `bridge_unreachable`, `observer.reset`, `observer.last`, `observer.failures`, `.empty`, `.reported`, `_should_reask`, `_status_has_bars`, `_answered_empty`) over `services/history_backfill/src` as a checked script in `.flow/config.json` checks so a dead path or observer field cannot come back unnoticed.",
+      "count": 1,
+      "runs": [
+        "backfill-dead-path"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

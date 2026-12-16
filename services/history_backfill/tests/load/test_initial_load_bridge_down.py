@@ -105,7 +105,7 @@ def _bus(reference: ReferenceData) -> LoadBus:
 def _run(reference: ReferenceData, bus: LoadBus, fetcher: object) -> bool:
     store = StoreClient(bus, reference.registry)
     alerts = AlertPublisher(bus)
-    observer = FetchObserver(cast(DayFetcher, fetcher), TRIES)
+    observer = FetchObserver(cast(DayFetcher, fetcher))
     backfill = DayBackfill(observer, store, alerts, windows_for(reference), _clock)
     planner = LoadPlanner(store, windows_for(reference), FLOOR, _clock, 1)
     watch = BridgeWatch(observer, AlertReporter(alerts, _clock), LIMIT)
@@ -219,7 +219,7 @@ def test_data_disconnected_on_every_request_stops_the_load_and_alerts(tmp_path: 
         await client.connect()
         try:
             store = StoreClient(bus, reference.registry)
-            observer = FetchObserver(DayFetcher(client, _clock, _no_sleep, RETRY), TRIES)
+            observer = FetchObserver(DayFetcher(client, _clock, _no_sleep, RETRY))
             alerts = AlertPublisher(bus)
             backfill = DayBackfill(observer, store, alerts, windows_for(reference), _clock)
             planner = LoadPlanner(store, windows_for(reference), FLOOR, _clock, 1)

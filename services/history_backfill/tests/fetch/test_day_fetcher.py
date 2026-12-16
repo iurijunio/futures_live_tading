@@ -23,7 +23,6 @@ RETRY = RetryConfig(first_wait=0.01, factor=2.0, tries=3)
 RECOVERED_TRIES = 2
 END_NS = START_NS + 3 * NS_PER_MINUTE
 BARS = tuple(bar(START_NS + index * NS_PER_MINUTE) for index in range(3))
-PARTIAL_BARS = BARS[:2]
 
 
 class Waits:
@@ -77,7 +76,7 @@ async def run_fetch(
             before(client)
         source = client if wrap is None else wrap(client)
         fetcher = DayFetcher(cast(BridgeClient, source), lambda: FIXED_NS, waits.sleep, retry)
-        result = await fetcher.fetch(TEST_SYMBOL, TEST_EXPIRY, START_NS, END_NS)
+        result = await fetcher.fetch_range(TEST_SYMBOL, TEST_EXPIRY, START_NS, END_NS)
         return result, bridge, waits.values
     finally:
         await client.close()
@@ -105,15 +104,15 @@ def test_complete_reply_needs_no_retry(market_dir: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_empty_reply_is_retried_then_reported_complete(market_dir: Path) -> None:
+def test_empty_complete_reply_is_settled_without_retry(market_dir: Path) -> None:
     async def scenario() -> None:
         result, bridge, waits = await run_fetch(market_dir, FakeConfig())
 
         assert result.bars == ()
         assert result.outcome.complete and result.outcome.connected
-        assert result.outcome.tries == RETRY.tries
-        assert waits == [RETRY.first_wait, RETRY.first_wait * RETRY.factor]
-        assert bridge.history_requests.qsize() == RETRY.tries
+        assert result.outcome.tries == 1
+        assert waits == []
+        assert bridge.history_requests.qsize() == 1
 
     asyncio.run(scenario())
 
@@ -158,18 +157,6 @@ def test_wrong_declared_count_is_retried(market_dir: Path) -> None:
         assert not result.outcome.complete
         assert result.outcome.tries == RETRY.tries
         assert waits == [RETRY.first_wait, RETRY.first_wait * RETRY.factor]
-
-    asyncio.run(scenario())
-
-
-def test_short_reply_is_retried(market_dir: Path) -> None:
-    async def scenario() -> None:
-        result, bridge, waits = await run_fetch(market_dir, history_config(bars=PARTIAL_BARS))
-
-        assert result.outcome.complete and result.outcome.connected
-        assert result.outcome.tries == RETRY.tries
-        assert waits == [RETRY.first_wait, RETRY.first_wait * RETRY.factor]
-        assert bridge.history_requests.qsize() == RETRY.tries
 
     asyncio.run(scenario())
 

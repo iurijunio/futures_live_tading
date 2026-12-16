@@ -183,7 +183,7 @@ def run_domain_load(
         client = BridgeClient(client_config(market, port, history_timeout=2.0))
         await client.connect()
         try:
-            observer = FetchObserver(DayFetcher(client, clock, asyncio.sleep, RETRY), RETRY.tries)
+            observer = FetchObserver(DayFetcher(client, clock, asyncio.sleep, RETRY))
             alerts = AlertPublisher(bus)
             backfill = DayBackfill(observer, store, alerts, windows_for(reference), clock)
             planner = LoadPlanner(store, windows_for(reference), earliest, clock, 1)

@@ -488,6 +488,16 @@
         "history-backfill-compare"
       ],
       "status": "open"
+    },
+    {
+      "id": "5eb9d4",
+      "kind": "suggest",
+      "text": "Keep the dead-path search from EVIDENCE as a checked CI check so an unused one-day fetch or observer field cannot be reintroduced unnoticed.",
+      "count": 1,
+      "runs": [
+        "backfill-dead-path"
+      ],
+      "status": "open"
     }
   ],
   "version": 1

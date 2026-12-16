@@ -81,7 +81,7 @@ async def _serve(
     reporter = gate.reporter
     try:
         fetcher = DayFetcher(client, deps.clock, deps.sleep, config.retry)
-        observer = FetchObserver(fetcher, config.retry.tries)
+        observer = FetchObserver(fetcher)
         store = StoreClient(bus, reference.registry)
         windows = ContractWindow(reference)
         backfill = DayBackfill(observer, store, reporter.alerts, windows, deps.clock)

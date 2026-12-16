@@ -146,7 +146,7 @@ async def _run_load(
 
         store_client = StoreClient(bus, reference.registry)
         windows = ContractWindow(reference)
-        observer = FetchObserver(DayFetcher(client, clock, no_sleep, retry), retry.tries)
+        observer = FetchObserver(DayFetcher(client, clock, no_sleep, retry))
         alerts = AlertPublisher(bus)
         backfill = DayBackfill(observer, store_client, alerts, windows, clock)
         planner = LoadPlanner(store_client, windows, FLOOR, clock, 1)

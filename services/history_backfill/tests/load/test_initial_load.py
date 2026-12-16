@@ -81,7 +81,7 @@ def run_load(
     def clock() -> int:
         return NOW_NS
 
-    observer = FetchObserver(fetcher, RETRY_TRIES)
+    observer = FetchObserver(fetcher)
     alerts = options.publisher or AlertPublisher(bus)
     backfill = DayBackfill(observer, store, alerts, windows_for(reference), clock)
     planner = LoadPlanner(store, windows_for(reference), options.earliest, clock, 1)

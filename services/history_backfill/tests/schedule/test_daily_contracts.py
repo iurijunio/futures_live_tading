@@ -174,9 +174,7 @@ def make_load(
     floors: dict[str, date] | None = None,
 ) -> InitialLoad:
     store = StoreClient(bus, reference.registry)
-    observer = FetchObserver(
-        DayFetcher(bridge, clock, SleepRecorder(clock), RetryConfig()), RetryConfig().tries
-    )
+    observer = FetchObserver(DayFetcher(bridge, clock, SleepRecorder(clock), RetryConfig()))
     reporter = AlertReporter(AlertPublisher(bus), clock)
     backfill = DayBackfill(observer, store, reporter.alerts, windows_for(reference), clock)
     planner = LoadPlanner(store, windows_for(reference), floors or {TEST_SYMBOL: date(2026, 1, 1)}, clock, 1)
@@ -294,9 +292,7 @@ def test_three_missed_daily_runs_are_caught_up_for_a_far_contract(
 
     clock = StepClock(close_at(reference, DAY))
     store = StoreClient(bus, reference.registry)
-    observer = FetchObserver(
-        DayFetcher(bridge, clock, SleepRecorder(clock), RetryConfig()), RetryConfig().tries
-    )
+    observer = FetchObserver(DayFetcher(bridge, clock, SleepRecorder(clock), RetryConfig()))
     reporter = AlertReporter(AlertPublisher(bus), clock)
     backfill = DayBackfill(observer, store, reporter.alerts, windows_for(reference), clock)
     planner = LoadPlanner(store, windows_for(reference), {TEST_SYMBOL: date(2026, 1, 1)}, clock, 1)
