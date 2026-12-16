@@ -94,10 +94,11 @@ answered. Alerts are `BackfillAlert` messages published on `alerts.history_backf
 
 NinjaTrader downloads history from one of several servers, chosen at each connection, and they do not
 hold the same days: the same request answered 122 bars from one and 1,380 from another. A day is short
-when it has less than `short_day_ratio` of the bars of the well-traded days around it, in the same
-contract. What arrived is stored; each run (the start and each daily run) asks the short days once more,
-up to `short_day_tries` times since the service started. Thinly traded contracts and closed holidays are
-never short. Early closes are asked too, because a missing one looks the same, but they are not alerted.
+when it has less than `short_day_ratio` of the bars of the normal, well-traded days around it, in the
+same contract. What arrived is stored; each run (the start and each daily run) asks the short days once
+more, up to `short_day_tries` times since the service started. Thinly traded contracts and closed
+holidays are never short. Early closes are asked too, because a missing one looks the same, but they are
+neither neighbours nor alerted.
 
 An answer with more bars is written; one that makes the day whole replaces stored bars that differ, and
 `bar_store` logs each replaced value. Log events: `short_day_asked`, `short_day_filled`. Normal days

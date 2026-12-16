@@ -143,3 +143,18 @@ def test_neighbours_decide_what_is_short(load_reference: ReferenceData) -> None:
 
     assert found(499) == [SHORT]
     assert found(500) == []
+
+
+def test_early_close_is_not_a_neighbour(load_reference: ReferenceData) -> None:
+    contract = contract_for(load_reference, TEST_SYMBOL, EXPIRY)
+    counts = {
+        date(2026, 4, 2): 1380,
+        date(2026, 4, 3): 915,  # Good Friday, early close
+        date(2026, 4, 6): 0,
+        date(2026, 4, 7): 491,
+        date(2026, 4, 8): 1380,
+    }
+
+    found = [day.trade_date for day in find_short_days(contract, counts, load_reference, RULE.ratio)]
+
+    assert found == [date(2026, 4, 6), date(2026, 4, 7)]

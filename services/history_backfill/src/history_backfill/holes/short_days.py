@@ -18,7 +18,7 @@ NEIGHBOUR_DAYS = 7  # a full week: a longer quiet stretch is thin trading, not a
 
 @dataclass(frozen=True, slots=True)
 class ShortDayRule:
-    """A day is short with fewer than `ratio` of its neighbours' bars; it is asked `tries` times."""
+    """A day is short with fewer than `ratio` of its normal neighbours' bars; it is asked `tries` times."""
 
     ratio: float
     tries: int
@@ -36,10 +36,18 @@ class ShortDay:
 def find_short_days(
     contract: Contract, counts: Mapping[date, int], reference: ReferenceData, ratio: float
 ) -> list[ShortDay]:
-    """Days far below the well-traded days around them, in one contract."""
+    """Days far below the normal, well-traded days around them.
+
+    An early close can be found short but never serves as a neighbour.
+    """
     group = reference.registry.get(contract.symbol).calendar_group
     schedule, holidays = reference.calendar_groups[group], reference.holidays[group]
-    full = [day for day in sorted(counts) if counts[day] >= ratio * _session_minutes(day, schedule)]
+    full = [
+        day
+        for day in sorted(counts)
+        if holidays.day_kind(day) is CalendarStatus.NORMAL
+        and counts[day] >= ratio * _session_minutes(day, schedule)
+    ]
     result: list[ShortDay] = []
     for before, after in pairwise(full):
         if (after - before).days > NEIGHBOUR_DAYS:
