@@ -46,7 +46,7 @@ flowchart LR
 | `packages/bridge_client` | Python client of the AddOn | done |
 | `packages/service_kit` | JSON-line logging shared by services | done |
 | `services/bar_store` | service | done |
-| `services/history_backfill` | service | code done; real NinjaTrader run (AC18) pending |
+| `services/history_backfill` | service | code done; real MNQ load and daily run in its `evidence.md` |
 | `live_bars`, `execution`, `risk_guard`, `strategy_runner` | services | planned |
 | service supervisor | starts the services and restarts the ones that stop | planned |
 | `api_gateway`, frontend | API and screen | planned |
