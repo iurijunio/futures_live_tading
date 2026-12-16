@@ -29,6 +29,8 @@ lines on stdout.
 - `storage.staged_batch_timeout_seconds` - seconds a staged or committed batch is kept in memory;
   a staged batch not committed in time is dropped and logged as `batch_dropped`, while forgetting a
   committed result is silent.
+- `storage.status_cache_idle_seconds` - seconds without a status or `last_ts` query after which the
+  compact parsed-file cache is released; the next query fills it again.
 - `bus.nats_url` - NATS endpoint; the local server is described in `infra/nats/README.md`.
 
 An alternative config can be passed to `bar_store.main.run(path)`.
@@ -64,7 +66,8 @@ manual step: startup migrates it to version 2 and keeps its bars.
 returns each trading day in date order with its status, kind, reason, calendar row when one applies,
 and minute ranges grouped by minute status. It stops before the encoded reply would pass 1 MB; the
 caller reads the last `trade_date` and asks again from the next day to get the rest. Status rules
-live in `domain.bar_status`. Query errors are always typed replies; `OSError` maps to
+live in `domain.bar_status`. Parsed files are kept as compact int64 runs grouped by contract and are
+released after `storage.status_cache_idle_seconds` without queries. Query errors are always typed replies; `OSError` maps to
 `storage_failure`, and the JSON log records them as `query_rejected`.
 
 ## Tests

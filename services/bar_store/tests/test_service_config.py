@@ -7,6 +7,7 @@ DEFAULT_KEEP = 3
 DEFAULT_RETRIES = 5
 DEFAULT_DELAY = 0.05
 DEFAULT_STAGED_TIMEOUT = 300.0
+DEFAULT_CACHE_IDLE = 60.0
 CUSTOM_LOCK_TIMEOUT = 0.25
 CUSTOM_STAGED_TIMEOUT = 30.0
 CUSTOM_KEEP = 2
@@ -22,6 +23,7 @@ def test_default_config_uses_the_service_file() -> None:
     assert config.storage.manifest_retry_delay == DEFAULT_DELAY
     assert config.storage.lock_timeout == DEFAULT_LOCK_TIMEOUT
     assert config.storage.staged_batch_timeout_seconds == DEFAULT_STAGED_TIMEOUT
+    assert config.storage.status_cache_idle_seconds == DEFAULT_CACHE_IDLE
 
 
 def test_config_resolves_relative_paths_next_to_the_file(tmp_path: Path) -> None:
@@ -48,6 +50,13 @@ def test_staged_timeout_cannot_be_zero_or_negative(tmp_path: Path) -> None:
     path = tmp_path / "bar_store.toml"
     path.write_text('[storage]\ndata_dir = "bars"\nstaged_batch_timeout_seconds = 0\n', encoding="utf-8")
     with pytest.raises(ValueError, match=r"storage\.staged_batch_timeout_seconds must be positive"):
+        load_config(path)
+
+
+def test_status_cache_idle_cannot_be_zero_or_negative(tmp_path: Path) -> None:
+    path = tmp_path / "bar_store.toml"
+    path.write_text('[storage]\ndata_dir = "bars"\nstatus_cache_idle_seconds = 0\n', encoding="utf-8")
+    with pytest.raises(ValueError, match=r"storage\.status_cache_idle_seconds must be positive"):
         load_config(path)
 
 

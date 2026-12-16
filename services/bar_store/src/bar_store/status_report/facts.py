@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from datetime import date
 
-from domain.bar_status import DayFacts, FetchCoverage, FinalMark
+from domain.bar_status import DayFacts, FetchCoverage, FinalMark, normalize_ranges
 from domain.expiry import Contract
 
 from bar_store import final_marks, known_gaps
 from bar_store.batch_write.models import ContractContext
-from bar_store.status_report.reading import QueryData
+from bar_store.status_report.reading import QueryData, bar_ranges
 
 
 def facts(data: QueryData, ctx: ContractContext, day: date) -> DayFacts:
@@ -18,8 +18,9 @@ def facts(data: QueryData, ctx: ContractContext, day: date) -> DayFacts:
         known_gaps.select(data.gaps.get(pair, ()), contract, day, ctx.schedule),
         contract,
     )
+    stored = normalize_ranges(tuple(value for runs in data.bars.get(key, ()) for value in bar_ranges(runs)))
     return DayFacts(
-        stored=data.bars.get(key, ()),
+        stored=stored,
         coverage=data.coverage.get(pair, FetchCoverage()),
         final=_final(data, contract, day),
         known_gaps=gaps,

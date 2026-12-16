@@ -65,7 +65,7 @@ class StatusReader:
     def __init__(self, store: BarStore, reference: ReferenceData) -> None:
         self.store = store
         self.reference = reference
-        self.cache = StatusCache()
+        self.cache = StatusCache(store.config.status_cache_idle_seconds)
         self._manifest_payload: bytes | None = None
         self._manifest_value: FileManifest | None = None
 

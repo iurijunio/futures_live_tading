@@ -5,6 +5,7 @@ manifest_retries = 5
 manifest_retry_delay = 0.05
 lock_timeout = 2.0
 staged_batch_timeout_seconds = 300.0
+status_cache_idle_seconds = 60.0
 
 [bus]
 nats_url = "nats://127.0.0.1:4222"

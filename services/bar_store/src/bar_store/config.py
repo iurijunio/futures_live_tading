@@ -8,6 +8,7 @@ SERVICE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_FILE = SERVICE_DIR / "bar_store.toml"
 DEFAULT_LOCK_TIMEOUT = 2.0
 DEFAULT_STAGED_BATCH_TIMEOUT_SECONDS = 300.0
+DEFAULT_STATUS_CACHE_IDLE_SECONDS = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +19,7 @@ class StorageConfig:
     manifest_retry_delay: float = 0.05
     lock_timeout: float = DEFAULT_LOCK_TIMEOUT
     staged_batch_timeout_seconds: float = DEFAULT_STAGED_BATCH_TIMEOUT_SECONDS
+    status_cache_idle_seconds: float = DEFAULT_STATUS_CACHE_IDLE_SECONDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +47,7 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BarStoreConfig:
         manifest_retry_delay=storage.get("manifest_retry_delay", 0.05),
         lock_timeout=storage.get("lock_timeout", DEFAULT_LOCK_TIMEOUT),
         staged_batch_timeout_seconds=_staged_batch_timeout(path, storage),
+        status_cache_idle_seconds=_status_cache_idle_seconds(path, storage),
     )
     _validate(path, config)
     return BarStoreConfig(storage=config, bus=BusConfig(nats_url=_nats_url(path, raw.get("bus", {}))))
@@ -63,6 +66,13 @@ def _staged_batch_timeout(path: Path, storage: dict[str, object]) -> float:
     value = storage.get("staged_batch_timeout_seconds", DEFAULT_STAGED_BATCH_TIMEOUT_SECONDS)
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         raise ValueError(f"{path}: storage.staged_batch_timeout_seconds must be positive")
+    return float(value)
+
+
+def _status_cache_idle_seconds(path: Path, storage: dict[str, object]) -> float:
+    value = storage.get("status_cache_idle_seconds", DEFAULT_STATUS_CACHE_IDLE_SECONDS)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError(f"{path}: storage.status_cache_idle_seconds must be positive")
     return float(value)
 
 
