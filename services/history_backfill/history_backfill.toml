@@ -23,6 +23,10 @@ update_delay_hours = 15
 max_bridge_failures = 3
 # Calendar months asked in one history request; the bars are split into trade dates locally.
 request_months = 1
+# The data source answers from servers that do not hold the same days. A day with less than this share of
+# the bars of the days around it is asked again in each run, up to this many times, then alerted.
+short_day_ratio = 0.5
+short_day_tries = 5
 
 # One earliest trade date per symbol, e.g. SYMBOL = 2020-01-01.
 [load.earliest]

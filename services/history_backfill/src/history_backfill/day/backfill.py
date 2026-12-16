@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 from contracts.alerts import AlertKind
@@ -57,6 +57,8 @@ class DayResult:
     empty: bool = False
     has_bars: bool = False  # the day's bars were stored or already present
     fault: bool = False  # stored bars contradict the source: a definite setup fault
+    answered: bool = False  # `retry_hole` got a complete, connected answer
+    bars: int = 0  # bars in that answer
     reported: bool = False  # an alert for this day was already published by the run that produced it
 
 
@@ -121,17 +123,27 @@ class DayBackfill:
         result = await self.fetcher.fetch(contract.symbol, contract.expiry, start, end)
         return await self.settle(contract, trade_date, result, (start, end))
 
-    async def retry_hole(self, contract: Contract, trade_date: date) -> DayResult:
-        """Asks a known hole again; an empty answer changes nothing, bars are written and marked."""
+    async def retry_hole(
+        self, contract: Contract, trade_date: date, above: int = 0, whole: float | None = None
+    ) -> DayResult:
+        """Asks a known hole again; only an answer with more than `above` bars is written and marked.
+
+        An answer with at least `whole` bars replaces a short day even where its stored bars differ: the
+        store's final-day guard would keep the short one. The store logs every replaced bar.
+        """
         schedule, holidays = self._calendar(contract)
         session = expected_minutes(trade_date, schedule)
         if holidays.day_kind(trade_date) is CalendarStatus.HOLIDAY_CLOSED or not session:
             return DayResult(trade_date, empty=True)
         start, end = to_ns(session[0].start), to_ns(session[-1].end)
         result = await self.fetcher.fetch_range(contract.symbol, contract.expiry, start, end)
-        if not result.bars:
-            return DayResult(trade_date, empty=True)
-        return await self.settle(contract, trade_date, result, (start, end))
+        answered = result.outcome.complete and result.outcome.connected
+        count = len(result.bars)
+        if count <= above:
+            return DayResult(trade_date, empty=not count, answered=answered, bars=count)
+        force = whole is not None and count >= whole
+        settled = await self.settle(contract, trade_date, result, (start, end), force)
+        return replace(settled, answered=answered, bars=count)
 
     async def settle(
         self,
@@ -139,6 +151,7 @@ class DayBackfill:
         trade_date: date,
         result: FetchResult,
         span: tuple[int, int],
+        force: bool = False,
     ) -> DayResult:
         """Writes bars from a fetch covering `span`, then marks the day when allowed."""
         schedule, holidays = self._calendar(contract)
@@ -160,7 +173,7 @@ class DayBackfill:
             if dropped:
                 _log_left_out(key, day, dropped)
             filtered = FetchResult(bars, result.outcome)
-            await self._write(key, day, bars, record)
+            await self._write(key, day, bars, record, force)
             reason = self._final_reason(result, close)
             if reason is not None:
                 log_event("day_skipped", contract=_fields(key), trade_date=day, reason=reason)
@@ -373,10 +386,11 @@ class DayBackfill:
         day: str,
         bars: Sequence[BarMessage],
         record: FetchRecord,
+        force: bool,
     ) -> None:
         for first in range(0, len(bars), MAX_BARS_PER_BATCH):
             batch = list(bars[first : first + MAX_BARS_PER_BATCH])
-            await self.store.write(WriteBars(SCHEMA_VERSION, key, record, False, batch))
+            await self.store.write(WriteBars(SCHEMA_VERSION, key, record, force, batch))
         log_event("day_written", contract=_fields(key), trade_date=day, bars=len(bars))
 
     def _final_reason(self, result: FetchResult, close: datetime | None) -> str | None:

@@ -14,6 +14,7 @@ from history_backfill.day import DayBackfill
 from history_backfill.dependencies import log_unexpected_error
 from history_backfill.dependency_gate import BridgeLike, BusLike, Dependencies, DependencyGate
 from history_backfill.fetch import DayFetcher
+from history_backfill.holes.short_days import ShortDayRetry, ShortDayRule
 from history_backfill.load import BridgeWatch, InitialLoad, LoadPlanner, LoadScope
 from history_backfill.schedule import DailyPlanner, FetchObserver, RunDue
 from history_backfill.store import (
@@ -86,7 +87,8 @@ async def _serve(
         backfill = DayBackfill(observer, store, reporter.alerts, windows, deps.clock)
         watch = BridgeWatch(observer, reporter, config.load.max_bridge_failures)
         planner = LoadPlanner(store, windows, config.load.earliest, deps.clock, config.load.request_months)
-        load = InitialLoad(planner, backfill, observer, watch)
+        short_days = ShortDayRetry(ShortDayRule(config.load.short_day_ratio, config.load.short_day_tries))
+        load = InitialLoad(planner, backfill, observer, watch, short_days)
         runtime = Runtime(deps.clock, deps.sleep, gate.prepare, gate.reset, gate.recover, deps.stop)
         await Service(load, DailyPlanner(windows, config.schedule), runtime).run()
     finally:

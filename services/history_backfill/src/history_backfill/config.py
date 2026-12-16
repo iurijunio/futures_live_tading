@@ -19,6 +19,8 @@ DEFAULT_REQUEST_TIMEOUT = 30.0
 DEFAULT_FIRST_WAIT = 1.0
 DEFAULT_FACTOR = 2.0
 DEFAULT_TRIES = 3
+DEFAULT_SHORT_DAY_RATIO = 0.5
+DEFAULT_SHORT_DAY_TRIES = 5
 DEFAULT_UPDATE_HOURS = 15  # one run per closed session, late enough for NinjaTrader's corrections
 
 
@@ -51,6 +53,8 @@ class ScheduleConfig:
 class LoadConfig:
     max_bridge_failures: int
     request_months: int
+    short_day_ratio: float = DEFAULT_SHORT_DAY_RATIO
+    short_day_tries: int = DEFAULT_SHORT_DAY_TRIES
     earliest: Mapping[str, date] = field(default_factory=dict)
 
 
@@ -99,7 +103,13 @@ def load_config(path: Path = DEFAULT_CONFIG_FILE) -> BackfillConfig:
 def _load(path: Path, raw: Mapping[str, Any]) -> LoadConfig:
     limit = _whole_number(path, raw, "max_bridge_failures")
     months = _whole_number(path, raw, "request_months")
-    return LoadConfig(max_bridge_failures=limit, request_months=months, earliest=_earliest(path, raw))
+    return LoadConfig(
+        max_bridge_failures=limit,
+        request_months=months,
+        short_day_ratio=raw.get("short_day_ratio", DEFAULT_SHORT_DAY_RATIO),
+        short_day_tries=raw.get("short_day_tries", DEFAULT_SHORT_DAY_TRIES),
+        earliest=_earliest(path, raw),
+    )
 
 
 def _whole_number(path: Path, raw: Mapping[str, Any], key: str) -> int:
@@ -133,6 +143,7 @@ def _nats_url(path: Path, store: Mapping[str, Any]) -> str:
 def _validate(path: Path, config: BackfillConfig) -> None:
     _validate_endpoints(path, config)
     _validate_timing(path, config)
+    _validate_short_days(path, config.load)
     if not config.token:
         raise ValueError(f"{TOKEN_ENV} is not set")
 
@@ -157,3 +168,10 @@ def _validate_timing(path: Path, config: BackfillConfig) -> None:
         raise ValueError(f"{path}: retry.tries must be at least 1")
     if config.schedule.update_delay < timedelta(0):
         raise ValueError(f"{path}: schedule.update_delay_hours cannot be negative")
+
+
+def _validate_short_days(path: Path, load: LoadConfig) -> None:
+    if not 0 < load.short_day_ratio < 1:
+        raise ValueError(f"{path}: load.short_day_ratio must be between 0 and 1")
+    if not isinstance(load.short_day_tries, int) or load.short_day_tries < 1:
+        raise ValueError(f"{path}: load.short_day_tries must be a whole number of at least 1")

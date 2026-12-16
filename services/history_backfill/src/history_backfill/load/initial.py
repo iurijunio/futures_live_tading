@@ -15,6 +15,7 @@ from history_backfill.dependencies import log_unexpected_error
 from history_backfill.fetch import FetchOutcome, FetchResult
 from history_backfill.holes import ranges_text
 from history_backfill.holes.retry import ask_hole
+from history_backfill.holes.short_days import ShortDayRetry
 from history_backfill.load.bridge_watch import BridgeWatch
 from history_backfill.load.planner import DayClass, LoadPlanner, classify, holds_data
 from history_backfill.load.summary import summarize
@@ -49,11 +50,13 @@ class InitialLoad:
         backfill: DayBackfill,
         observer: FetchObserver,
         watch: BridgeWatch,
+        short_days: ShortDayRetry | None = None,
     ) -> None:
         self.planner = planner
         self.backfill = backfill
         self.observer = observer
         self.watch = watch
+        self.short_days = short_days
         self.scope: LoadScope | None = None
         self.fault = False  # stored bars contradict unknown while it trades: a setup fault
         self.outage: str | None = None  # why the load stopped: "bridge", "store", or "unexpected"
@@ -83,6 +86,8 @@ class InitialLoad:
         self.failed_days.clear()
         if not self._keep_state:
             self.holes_asked.clear()
+            if self.short_days is not None:
+                self.short_days.begin_run()
         self._keep_state = False
         self.watch.reset()
         if self.backfill is not None and not self.holes_started:
@@ -104,6 +109,8 @@ class InitialLoad:
     async def _finish(self, symbols: tuple[str, ...], scope: LoadScope | None) -> bool:
         for symbol in symbols:
             await self._retry_holes(symbol)
+            if not self._stopped():
+                await self._retry_short_days(symbol)
             if self._stopped():
                 return await self._stop(symbol)
         if scope is not None:
@@ -239,6 +246,13 @@ class InitialLoad:
             await ask_hole(hole, self.backfill)
             if self._stopped():
                 return
+
+    async def _retry_short_days(self, symbol: str) -> None:
+        if self.short_days is None:
+            return
+        detail = await self.short_days.ask(symbol, self.backfill, self._stopped)
+        if detail is not None:
+            await self.watch.reporter.send(AlertKind.SOURCE_HOLE, None, None, detail)
 
     async def _check_final(self, scope: LoadScope) -> None:
         """A traded or failed due day that is still not final is alerted once."""
@@ -419,8 +433,11 @@ class InitialLoad:
                 chosen_span = (start, end)
             inputs.append(DayInput(day, answer, chosen_span))
         results = await self.backfill.settle_many(contract, inputs)
-        for day, outcome in zip(pending, results, strict=True):
+        for item, outcome in zip(inputs, results, strict=True):
+            day = item.trade_date
             self.fault = self.fault or outcome.fault
+            if outcome.has_bars or outcome.status is DayStatus.FINAL_NO_DATA:
+                self.backfill.holes.record(contract, day, len(item.result.bars))
             if _result_pending(outcome):
                 self.failed_days.add((contract.symbol, contract.expiry, day.isoformat()))
             if self._stopped():

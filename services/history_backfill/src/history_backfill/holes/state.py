@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -31,6 +31,7 @@ class _Coverage:
     final_empty: set[date] = field(default_factory=set)
     counts: dict[tuple[str, str], dict[date, int]] = field(default_factory=dict)
     contracts: dict[tuple[str, str], Contract] = field(default_factory=dict)
+    fetched: dict[tuple[str, str], dict[date, int]] = field(default_factory=dict)
 
     def record(self, contract: Contract, day: date, count: int) -> None:
         key = (contract.symbol, contract.expiry)
@@ -65,6 +66,20 @@ class HoleTracker:
                 coverage.record(contract, day, count)
             elif item.status in (DayStatus.FINAL_NO_DATA, DayStatus.UNKNOWN_CALENDAR):
                 coverage.final_empty.add(day)
+
+    def record(self, contract: Contract, day: date, count: int) -> None:
+        """Keeps what a fetch answered for the short-day check; hole detection reads only the store."""
+        coverage = self._coverage.setdefault(contract.symbol, _Coverage())
+        key = (contract.symbol, contract.expiry)
+        coverage.contracts[key] = contract
+        coverage.fetched.setdefault(key, {})[day] = count
+
+    def counts(self, symbol: str) -> Iterator[tuple[Contract, Mapping[date, int]]]:
+        coverage = self._coverage.get(symbol)
+        if coverage is None:
+            return
+        for key, contract in coverage.contracts.items():
+            yield contract, _larger(coverage.counts.get(key, {}), coverage.fetched.get(key, {}))
 
     def detect(self, symbol: str, reference: ReferenceData) -> list[Hole]:
         if symbol in self._detected:
@@ -108,6 +123,11 @@ class HoleTracker:
             trade_date=hole.trade_date.isoformat(),
             expiry=contract.expiry,
         )
+
+
+def _larger(stored: Mapping[date, int], fetched: Mapping[date, int]) -> dict[date, int]:
+    """Bars are never removed from the store, so the larger count of a day is the true one."""
+    return {day: max(stored.get(day, 0), fetched.get(day, 0)) for day in stored.keys() | fetched.keys()}
 
 
 def ranges_text(days: Sequence[date]) -> str:
